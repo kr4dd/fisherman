@@ -23,6 +23,10 @@ impl OSStrategy for WindowsStrategy {
         windows::detect_vmware_usage();
     }
 
+    fn detect_hypervisor_based_on_cpuid(&self) {
+        windows::detect_hypervisor_based_on_cpuid();
+    }
+
 }
 
 

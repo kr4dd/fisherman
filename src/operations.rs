@@ -5,7 +5,11 @@ pub fn run_os_specific_operations() {
     let context = OSContext::new();
     println!("=== {} - Operations ===\n", context.get_current_os());
 
-    println!("[-] Checking virtualization services");
+    println!("[-] Checking virtualized processes");
     context.detect_vbox();
     context.detect_vmware();
+
+    println!("\n[-] Checking hypervisor based on CPUID");
+    context.detect_hypervisor_based_on_cpuid();
+
 }

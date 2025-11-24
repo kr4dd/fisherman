@@ -63,4 +63,8 @@ impl OSContext {
         self.strategy.detect_vmware();
     }
 
+    pub fn detect_hypervisor_based_on_cpuid(&self) {
+        self.strategy.detect_hypervisor_based_on_cpuid();
+    }
+
 }

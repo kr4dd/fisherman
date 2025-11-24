@@ -20,4 +20,8 @@ impl OSStrategy for MacOSStrategy {
     fn detect_vmware(&self) {
         macos::detect_vmware_usage();
     }
+
+    fn detect_hypervisor_based_on_cpuid(&self) {
+        macos::detect_hypervisor_based_on_cpuid();
+    }
 }

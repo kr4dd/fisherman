@@ -21,4 +21,7 @@ impl OSStrategy for LinuxStrategy {
         linux::detect_vmware_usage()
     }   
 
+    fn detect_hypervisor_based_on_cpuid(&self) {
+        linux::detect_hypervisor_based_on_cpuid()
+    }   
 }
