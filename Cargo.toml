@@ -9,5 +9,8 @@ edition = "2021"
 cpuid = "0.1.1"
 sysinfo = "0.37.1"
 
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+
 [target.x86_64-pc-windows-gnu]
 linker = "x86_64-w64-mingw32-gcc"

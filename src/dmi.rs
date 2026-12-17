@@ -17,6 +17,17 @@ pub const DMI_FIELDS: [&str; 6] = [
     "bios_vendor",
 ];
 
+/// Registry values under HKLM\HARDWARE\DESCRIPTION\System\BIOS that mirror SMBIOS strings.
+pub const WINDOWS_BIOS_VALUES: [&str; 7] = [
+    "SystemManufacturer",
+    "SystemProductName",
+    "SystemVersion",
+    "BaseBoardManufacturer",
+    "BaseBoardProduct",
+    "BIOSVendor",
+    "BIOSVersion",
+];
+
 /// Lowercase substrings that indicate a virtual machine, with the product name.
 const MARKERS: [(&str, &str); 10] = [
     ("virtualbox", "VirtualBox"),
@@ -62,6 +73,29 @@ pub fn scan(fields: &[(String, String)]) -> Vec<DmiFinding> {
         .collect()
 }
 
+/// Print the scan result for the collected fields.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "windows")),
+    allow(dead_code)
+)]
+fn report(fields: &[(String, String)]) {
+    if fields.is_empty() {
+        println!("[*] DMI information not available");
+        return;
+    }
+
+    let findings = scan(fields);
+    if findings.is_empty() {
+        println!("[*] No VM markers found in DMI strings");
+    }
+    for f in findings {
+        println!(
+            "[*] DMI {} = \"{}\" indicates {}",
+            f.field, f.value, f.product
+        );
+    }
+}
+
 /// Read DMI strings from sysfs and report VM markers.
 #[cfg(target_os = "linux")]
 pub fn detect_dmi() {
@@ -74,25 +108,38 @@ pub fn detect_dmi() {
         }
     }
 
-    if fields.is_empty() {
-        println!("[*] DMI information not available");
-        return;
-    }
-
-    let findings = scan(&fields);
-    if findings.is_empty() {
-        println!("[*] No VM markers found in DMI strings");
-    }
-    for f in findings {
-        println!(
-            "[*] DMI {} = \"{}\" indicates {}",
-            f.field, f.value, f.product
-        );
-    }
+    report(&fields);
 }
 
-/// DMI detection is only implemented for Linux for now.
-#[cfg(not(target_os = "linux"))]
+/// Read SMBIOS strings from the registry and report VM markers.
+#[cfg(target_os = "windows")]
+pub fn detect_dmi() {
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    use winreg::RegKey;
+
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let key = match hklm.open_subkey(r"HARDWARE\DESCRIPTION\System\BIOS") {
+        Ok(key) => key,
+        Err(_) => {
+            println!("[*] DMI information not available");
+            return;
+        }
+    };
+
+    let fields: Vec<(String, String)> = WINDOWS_BIOS_VALUES
+        .iter()
+        .filter_map(|name| {
+            key.get_value::<String, _>(name)
+                .ok()
+                .map(|value| (name.to_string(), value.trim().to_string()))
+        })
+        .collect();
+
+    report(&fields);
+}
+
+/// DMI detection is only implemented for Linux and Windows for now.
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub fn detect_dmi() {
     println!("[*] DMI detection not supported on this OS yet");
 }
@@ -132,5 +179,12 @@ mod tests {
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].field, "sys_vendor");
         assert_eq!(findings[0].product, "QEMU");
+    }
+
+    #[test]
+    fn windows_values_cover_vendor_product_and_bios() {
+        assert!(WINDOWS_BIOS_VALUES.contains(&"SystemManufacturer"));
+        assert!(WINDOWS_BIOS_VALUES.contains(&"SystemProductName"));
+        assert!(WINDOWS_BIOS_VALUES.contains(&"BIOSVendor"));
     }
 }
