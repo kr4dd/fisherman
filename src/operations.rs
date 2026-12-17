@@ -18,4 +18,7 @@ pub fn run_os_specific_operations() {
     println!("\n[-] Checking DMI/SMBIOS firmware strings");
     context.detect_dmi();
 
+    println!("\n[-] Checking MAC address prefixes");
+    context.detect_mac();
+
 }

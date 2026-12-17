@@ -17,4 +17,9 @@ pub trait OSStrategy {
     fn detect_dmi(&self) {
         crate::dmi::detect_dmi();
     }
+
+    /// Hypervisor MAC address prefixes. Shared across all OSes by default.
+    fn detect_mac(&self) {
+        crate::mac::detect_mac();
+    }
 }
