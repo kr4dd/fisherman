@@ -7,4 +7,9 @@ pub trait OSStrategy {
 
     /// Hypervisor cpuid based
     fn detect_hypervisor_based_on_cpuid(&self);
+
+    /// CPUID latency (VM exit) timing. Shared across all OSes by default.
+    fn detect_cpuid_timing(&self) {
+        crate::timing::detect_cpuid_timing();
+    }
 }

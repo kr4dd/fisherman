@@ -12,4 +12,7 @@ pub fn run_os_specific_operations() {
     println!("\n[-] Checking hypervisor based on CPUID");
     context.detect_hypervisor_based_on_cpuid();
 
+    println!("\n[-] Checking CPUID timing (VM exit latency)");
+    context.detect_cpuid_timing();
+
 }
