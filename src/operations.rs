@@ -15,4 +15,7 @@ pub fn run_os_specific_operations() {
     println!("\n[-] Checking CPUID timing (VM exit latency)");
     context.detect_cpuid_timing();
 
+    println!("\n[-] Checking DMI/SMBIOS firmware strings");
+    context.detect_dmi();
+
 }
