@@ -16,15 +16,15 @@ mingw-w64
 | Technique | Linux | Windows |
 |---|---|---|
 | CPUID timing check | Yes | Yes |
-| DMI/SMBIOS string check | Yes | Planned |
+| DMI/SMBIOS string check | Yes | Yes |
 
-The DMI check reads the vendor, product and BIOS strings from `/sys/class/dmi/id/` and matches them against known hypervisor markers (VirtualBox, VMware, QEMU, KVM, Bochs, Xen, Parallels, Hyper-V).
+The DMI check reads the vendor, product and BIOS strings and matches them against known hypervisor markers (VirtualBox, VMware, QEMU, KVM, Bochs, Xen, Parallels, Hyper-V). On Linux it reads `/sys/class/dmi/id/`; on Windows it reads `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
 
 ## Roadmap
 
 ### Next
 - [x] Run `cargo test` in CI so the unit tests execute on every PR.
-- [ ] Windows DMI detection, reading `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
+- [x] Windows DMI detection, reading `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
 - [ ] Tighten the DMI markers (`xen`, `kvm`) to reduce false positives on real hardware.
 
 ### Ideas

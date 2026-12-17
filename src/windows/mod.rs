@@ -27,6 +27,10 @@ impl OSStrategy for WindowsStrategy {
         windows::detect_hypervisor_based_on_cpuid();
     }
 
+    fn detect_dmi(&self) {
+        crate::dmi::detect_dmi();
+    }
+
 }
 
 
