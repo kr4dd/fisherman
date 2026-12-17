@@ -23,51 +23,41 @@ pub fn detect_vmware_usage() {
     }
 } 
 
+/// Known hypervisor vendor IDs (12 bytes: EBX, ECX, EDX of CPUID leaf 0x40000000)
+const HYPERVISOR_VENDORS: [(&[u8; 12], &str); 5] = [
+    (b"KVMKVMKVM\0\0\0", "KVM"),
+    (b"Microsoft Hv", "Microsoft Hyper-V"),
+    (b"VMwareVMware", "VMware"),
+    (b"XenVMMXenVMM", "Xen"),
+    (b"VBoxVBoxVBox", "VirtualBox"),
+];
+
 /// Detect VM based on CPUID
 pub fn detect_hypervisor_based_on_cpuid() {
-    let mut cpu_info: [u32; 4] = [0; 4];
+    // SAFETY: CPUID is available on every x86_64 CPU.
+    let leaf1 = unsafe { __cpuid(1) };
 
-    unsafe {
-        let res = __cpuid(1);
-        cpu_info = [res.eax, res.ebx, res.ecx, res.edx];
+    // CPUID.1:ECX[31] is the hypervisor-present bit. If it is clear, leaf
+    // 0x40000000 is not guaranteed to be meaningful, so stop here.
+    if (leaf1.ecx & (1 << 31)) == 0 {
+        println!("[*] Hypervisor bit (CPUID.1:ECX[31]) not set");
+        return;
+    }
+    println!("[*] Hypervisor bit (CPUID.1:ECX[31]) set");
 
-        // Verify ECX bit 31 (hypervisor)
-        if (cpu_info[2] & (1 << 31)) == 0 {
-            println!("[*] Cannot verify bit 31 hypervisor");
-        }
+    // SAFETY: see above.
+    let leaf_hv = unsafe { __cpuid(0x4000_0000) };
 
-        // Check provider ID for hypervisor
-        let query_vendor_id_magic = 0x40000000;
-        let res_vendor = __cpuid(query_vendor_id_magic);
-        cpu_info = [res_vendor.eax, res_vendor.ebx, res_vendor.ecx, res_vendor.edx];
+    let mut vendor_id = [0u8; 12];
+    vendor_id[0..4].copy_from_slice(&leaf_hv.ebx.to_le_bytes());
+    vendor_id[4..8].copy_from_slice(&leaf_hv.ecx.to_le_bytes());
+    vendor_id[8..12].copy_from_slice(&leaf_hv.edx.to_le_bytes());
 
-        let mut hyper_vendor_id = [0u8; 13];
-        hyper_vendor_id[0..4].copy_from_slice(&cpu_info[1].to_le_bytes());
-        hyper_vendor_id[4..8].copy_from_slice(&cpu_info[2].to_le_bytes());
-        hyper_vendor_id[8..12].copy_from_slice(&cpu_info[3].to_le_bytes());
-        hyper_vendor_id[12] = 0;
-
-        let vendors = [
-            (b"KVMKVMKVM\x00\x00\x00", "KVM"),
-            (b"Microsoft Hv", "Microsoft Hyper-V"),
-            (b"VMwareVMware", "VMware"),
-            (b"XenVMMXenVMM", "Xen"),
-            (b"VBoxVBoxVBox", "VirtualBox"),
-        ];
-
-        for &(vendor_bytes, vendor_name) in vendors.iter() {
-            if let (Ok(hyper_vendor_id_str), Ok(vendor_str)) = (
-                std::str::from_utf8(&hyper_vendor_id),
-                std::str::from_utf8(vendor_bytes),
-            ) {
-                let hv_str = hyper_vendor_id_str.trim_end_matches('\0').to_lowercase();
-                let v_str = vendor_str.trim_end_matches('\0').to_lowercase();
-
-                if hv_str == v_str {
-                    println!("[*] Match hypervisor vendor {}", vendor_name);
-                }
-            }
-        }
-
+    match HYPERVISOR_VENDORS.iter().find(|(id, _)| **id == vendor_id) {
+        Some((_, name)) => println!("[*] Match hypervisor vendor {}", name),
+        None => println!(
+            "[*] Unknown hypervisor vendor: {}",
+            String::from_utf8_lossy(&vendor_id).trim_end_matches('\0')
+        ),
     }
 }
