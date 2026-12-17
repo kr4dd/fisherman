@@ -1,5 +1,6 @@
 // src/lib.rs
 pub mod strategy;
+pub mod timing;
 pub mod windows;
 pub mod linux;
 pub mod macos;
@@ -65,6 +66,10 @@ impl OSContext {
 
     pub fn detect_hypervisor_based_on_cpuid(&self) {
         self.strategy.detect_hypervisor_based_on_cpuid();
+    }
+
+    pub fn detect_cpuid_timing(&self) {
+        self.strategy.detect_cpuid_timing();
     }
 
 }
