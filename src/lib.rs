@@ -2,6 +2,7 @@
 pub mod strategy;
 pub mod timing;
 pub mod dmi;
+pub mod mac;
 pub mod windows;
 pub mod linux;
 pub mod macos;
@@ -75,6 +76,10 @@ impl OSContext {
 
     pub fn detect_dmi(&self) {
         self.strategy.detect_dmi();
+    }
+
+    pub fn detect_mac(&self) {
+        self.strategy.detect_mac();
     }
 
 }
