@@ -23,9 +23,9 @@ The DMI check reads the vendor, product and BIOS strings from `/sys/class/dmi/id
 ## Roadmap
 
 ### Next
-1. Run `cargo test` in CI so the unit tests execute on every PR.
-2. Windows DMI detection, reading `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
-3. Tighten the DMI markers (`xen`, `kvm`) to reduce false positives on real hardware.
+- [x] Run `cargo test` in CI so the unit tests execute on every PR.
+- [ ] Windows DMI detection, reading `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
+- [ ] Tighten the DMI markers (`xen`, `kvm`) to reduce false positives on real hardware.
 
 ### Ideas
 - MAC address prefixes of known hypervisors.
