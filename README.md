@@ -19,7 +19,7 @@ mingw-w64
 | DMI/SMBIOS string check | Yes | Yes |
 | MAC address prefix check | Yes | Yes |
 
-The DMI check reads the vendor, product and BIOS strings and matches them against known hypervisor markers (VirtualBox, VMware, QEMU, KVM, Bochs, Xen, Parallels, Hyper-V). On Linux it reads `/sys/class/dmi/id/`; on Windows it reads `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
+The DMI check reads the vendor, product and BIOS strings and matches them against known hypervisor markers (VirtualBox, VMware, QEMU, KVM, Bochs, Xen, Parallels, Hyper-V). The short `xen` and `kvm` markers only match as whole words. On Linux it reads `/sys/class/dmi/id/`; on Windows it reads `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
 
 The MAC check lists the network interfaces and compares the first three bytes of each address with the OUI prefixes of known hypervisors (VirtualBox, VMware, Parallels, Xen, Hyper-V, QEMU/KVM, Virtual PC). It can be bypassed by assigning a custom MAC to the virtual NIC.
 
@@ -29,7 +29,7 @@ The MAC check lists the network interfaces and compares the first three bytes of
 - [x] Run `cargo test` in CI so the unit tests execute on every PR.
 - [x] Windows DMI detection, reading `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
 - [x] MAC address prefixes of known hypervisors.
-- [ ] Tighten the DMI markers (`xen`, `kvm`) to reduce false positives on real hardware.
+- [x] Tighten the DMI markers (`xen`, `kvm`) to reduce false positives on real hardware.
 
 ### Ideas
 - Guest-tool drivers and processes (for example `vboxguest`, `vmtoolsd`).

@@ -28,18 +28,19 @@ pub const WINDOWS_BIOS_VALUES: [&str; 7] = [
     "BIOSVersion",
 ];
 
-/// Lowercase substrings that indicate a virtual machine, with the product name.
-const MARKERS: [(&str, &str); 10] = [
-    ("virtualbox", "VirtualBox"),
-    ("innotek", "VirtualBox"),
-    ("vmware", "VMware"),
-    ("qemu", "QEMU"),
-    ("seabios", "QEMU (SeaBIOS)"),
-    ("kvm", "KVM"),
-    ("bochs", "Bochs"),
-    ("xen", "Xen"),
-    ("parallels", "Parallels"),
-    ("virtual machine", "Microsoft Hyper-V"),
+/// Lowercase markers that indicate a virtual machine: (marker, product, whole_word).
+/// Short markers must match a whole word to avoid hits inside unrelated strings.
+const MARKERS: [(&str, &str, bool); 10] = [
+    ("virtualbox", "VirtualBox", false),
+    ("innotek", "VirtualBox", false),
+    ("vmware", "VMware", false),
+    ("qemu", "QEMU", false),
+    ("seabios", "QEMU (SeaBIOS)", false),
+    ("kvm", "KVM", true),
+    ("bochs", "Bochs", false),
+    ("xen", "Xen", true),
+    ("parallels", "Parallels", false),
+    ("virtual machine", "Microsoft Hyper-V", false),
 ];
 
 /// A DMI field whose value matched a known VM marker.
@@ -50,13 +51,29 @@ pub struct DmiFinding {
     pub product: &'static str,
 }
 
+/// True if `needle` appears in `haystack` with no letter or digit on either side.
+fn contains_word(haystack: &str, needle: &str) -> bool {
+    haystack.match_indices(needle).any(|(start, _)| {
+        let before = haystack[..start].chars().next_back();
+        let after = haystack[start + needle.len()..].chars().next();
+        !before.map_or(false, |c| c.is_alphanumeric())
+            && !after.map_or(false, |c| c.is_alphanumeric())
+    })
+}
+
 /// Return the product name if `value` contains a known VM marker.
 pub fn match_marker(value: &str) -> Option<&'static str> {
     let lower = value.to_lowercase();
     MARKERS
         .iter()
-        .find(|(marker, _)| lower.contains(marker))
-        .map(|(_, product)| *product)
+        .find(|(marker, _, whole_word)| {
+            if *whole_word {
+                contains_word(&lower, marker)
+            } else {
+                lower.contains(marker)
+            }
+        })
+        .map(|(_, product, _)| *product)
 }
 
 /// Scan (field, value) pairs and return every field that matches a marker.
@@ -167,6 +184,22 @@ mod tests {
         assert_eq!(match_marker("LENOVO"), None);
         assert_eq!(match_marker("ASUSTeK COMPUTER INC."), None);
         assert_eq!(match_marker("American Megatrends Inc."), None);
+    }
+
+    #[test]
+    fn short_markers_match_whole_words() {
+        assert_eq!(match_marker("Xen"), Some("Xen"));
+        assert_eq!(match_marker("Xen HVM domU"), Some("Xen"));
+        assert_eq!(match_marker("4.11.3-xen"), Some("Xen"));
+        assert_eq!(match_marker("KVM"), Some("KVM"));
+        assert_eq!(match_marker("Standard PC (KVM)"), Some("KVM"));
+    }
+
+    #[test]
+    fn short_markers_ignore_substrings() {
+        assert_eq!(match_marker("Xenon Systems"), None);
+        assert_eq!(match_marker("Dexen Corp"), None);
+        assert_eq!(match_marker("AKVMA Board"), None);
     }
 
     #[test]
