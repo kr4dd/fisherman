@@ -12,4 +12,9 @@ pub trait OSStrategy {
     fn detect_cpuid_timing(&self) {
         crate::timing::detect_cpuid_timing();
     }
+
+    /// SMBIOS/DMI firmware strings. Shared across all OSes by default.
+    fn detect_dmi(&self) {
+        crate::dmi::detect_dmi();
+    }
 }
