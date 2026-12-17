@@ -27,6 +27,8 @@ jobs:
         run: cargo build --all-targets
       - name: Clippy
         run: cargo clippy --all-targets
+      - name: Test
+        run: cargo test
 
   check-windows-gnu:
     name: Check x86_64-pc-windows-gnu
