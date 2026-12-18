@@ -4,16 +4,17 @@
 
 use std::process::Command;
 
-/// Lowercase substrings found in the hardware model and I/O Kit platform
-/// device of macOS guests, with the product they indicate.
-const MARKERS: [(&str, &str); 7] = [
-    ("vmware", "VMware"),
-    ("virtualbox", "VirtualBox"),
-    ("innotek", "VirtualBox"),
-    ("parallels", "Parallels"),
-    ("qemu", "QEMU"),
-    ("virtualmac", "Apple Virtualization"),
-    ("xen", "Xen"),
+/// Lowercase markers found in the hardware model and I/O Kit platform device
+/// of macOS guests: (marker, product, whole_word). Short markers must match a
+/// whole word to avoid hits inside unrelated strings.
+const MARKERS: [(&str, &str, bool); 7] = [
+    ("vmware", "VMware", false),
+    ("virtualbox", "VirtualBox", false),
+    ("innotek", "VirtualBox", false),
+    ("parallels", "Parallels", false),
+    ("qemu", "QEMU", false),
+    ("virtualmac", "Apple Virtualization", false),
+    ("xen", "Xen", true),
 ];
 
 /// Run a command and return its trimmed stdout, or None if it failed.
@@ -39,13 +40,29 @@ pub fn has_vmm_feature(features: &str) -> bool {
     features.split_whitespace().any(|f| f.eq_ignore_ascii_case("VMM"))
 }
 
+/// True if `needle` appears in `haystack` with no letter or digit on either side.
+fn contains_word(haystack: &str, needle: &str) -> bool {
+    haystack.match_indices(needle).any(|(start, _)| {
+        let before = haystack[..start].chars().next_back();
+        let after = haystack[start + needle.len()..].chars().next();
+        !before.is_some_and(|c| c.is_alphanumeric())
+            && !after.is_some_and(|c| c.is_alphanumeric())
+    })
+}
+
 /// Find a known hypervisor marker in a model string or `ioreg` output.
 pub fn match_marker(text: &str) -> Option<&'static str> {
     let lower = text.to_lowercase();
     MARKERS
         .iter()
-        .find(|(marker, _)| lower.contains(marker))
-        .map(|(_, product)| *product)
+        .find(|(marker, _, whole_word)| {
+            if *whole_word {
+                contains_word(&lower, marker)
+            } else {
+                lower.contains(marker)
+            }
+        })
+        .map(|(_, product, _)| *product)
 }
 
 /// Product named by `hw.model` or the `IOPlatformExpertDevice` registry entry.
@@ -127,8 +144,17 @@ mod tests {
     }
 
     #[test]
+    fn xen_matches_whole_words_only() {
+        assert_eq!(match_marker("Xen"), Some("Xen"));
+        assert_eq!(match_marker("\"model\" = <\"Xen HVM\">"), Some("Xen"));
+        assert_eq!(match_marker("Xenon Systems"), None);
+        assert_eq!(match_marker("Dexen Corp"), None);
+        assert_eq!(match_marker("xen2"), None);
+    }
+
+    #[test]
     fn markers_are_lowercase_and_labelled() {
-        for (marker, product) in MARKERS.iter() {
+        for (marker, product, _) in MARKERS.iter() {
             assert_eq!(*marker, marker.to_lowercase());
             assert!(!product.is_empty());
         }
