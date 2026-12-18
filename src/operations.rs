@@ -27,4 +27,7 @@ pub fn run_os_specific_operations() {
     println!("\n[-] Checking hypervisor device nodes");
     context.detect_hypervisor_devices();
 
+    println!("\n[-] Checking CPU count and RAM size");
+    context.detect_low_resources();
+
 }
