@@ -34,7 +34,7 @@ The resource check reports the logical CPU count and total RAM, and flags fewer 
 
 ## Roadmap
 
-### Next
+### Done
 - [x] Run `cargo test` in CI so the unit tests execute on every PR.
 - [x] Windows DMI detection, reading `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
 - [x] MAC address prefixes of known hypervisors.
@@ -42,6 +42,38 @@ The resource check reports the logical CPU count and total RAM, and flags fewer 
 - [x] Guest-tool drivers and processes (for example `vboxguest`, `vmtoolsd`).
 - [x] Hypervisor device nodes (for example `/dev/vboxguest`, `\\.\VBoxGuest`).
 - [x] Low CPU core count or RAM size.
+
+### Next: macOS support
+- [ ] Replace the stubbed macOS `detect_vbox`, `detect_vmware` and CPUID functions with real checks.
+- [ ] Hardware model: `sysctl hw.model` should contain "Mac" on real hardware, and `kern.hv_vmm_present` reports a hypervisor.
+- [ ] I/O Kit registry: `IOPlatformExpertDevice` fields (serial number, board-id, manufacturer) and USB vendor names containing VirtualBox, VMware or Parallels.
+- [ ] Add macOS entries to the guest tool tables and mark macOS in the README table for each shared check.
+
+### Next: Linux depth
+- [ ] Replace the Linux stubs in `src/linux/` with real checks, if they are stubs.
+- [ ] Read `/proc/cpuinfo` for the hypervisor flag and `/sys/class/dmi/id/` vendor fields beyond the ones already checked.
+- [ ] Read `/proc/scsi/scsi` and disk model names for virtual disk vendors.
+- [ ] Check `systemd-detect-virt` output and `/proc/1/cgroup` to tell containers from VMs.
+
+### Next: Windows depth
+- [ ] Registry keys and values left by guest tools, such as `HKLM\SOFTWARE\VMware, Inc.` and VirtualBox Guest Additions keys.
+- [ ] Disk and adapter names (model strings and network adapter descriptions).
+- [ ] Disk size and removable-drive filtering as a resource check.
+
+### Later: scoring and output
+- [ ] Give each technique a weight and print an overall verdict instead of one line per check, so weak signals such as low CPU/RAM count for less than strong ones such as DMI.
+- [ ] Add `--json` output and a non-zero exit code when a VM is detected.
+- [ ] Add a flag to run a single technique, or to skip the slow ones.
+
+### Later: testing and quality
+- [ ] Run the checks on real VirtualBox, VMware, Hyper-V and QEMU guests and on bare metal, then record the false-positive rate.
+- [ ] Add sample-data tests that feed captured DMI, `/proc` and registry output through the parsers.
+- [ ] Track where the CI checks fall short of a full `cargo test` run on every OS.
+
+### Ideas
+- Hypervisor-specific traits such as the CPUID hypervisor vendor string and timing under load.
+- Uptime, installed software and username heuristics for sandboxes.
+- Hypervisor-hiding detection, for example inconsistent signals between CPUID and DMI.
 
 ## Legal disclaimer
 
