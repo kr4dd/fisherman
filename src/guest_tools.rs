@@ -1,0 +1,305 @@
+// src/guest_tools.rs
+//! Guest tool based VM detection: running helper processes, loaded kernel
+//! modules (Linux) and installed guest drivers (Windows).
+
+use std::collections::BTreeSet;
+use sysinfo::{ProcessesToUpdate, System};
+
+/// Lowercase process names (without ".exe") started by guest tools.
+const PROCESSES: [(&str, &str); 14] = [
+    ("vboxservice", "VirtualBox"),
+    ("vboxtray", "VirtualBox"),
+    ("vboxcontrol", "VirtualBox"),
+    ("vmtoolsd", "VMware"),
+    ("vmwaretray", "VMware"),
+    ("vmwareuser", "VMware"),
+    ("vmacthlp", "VMware"),
+    ("vgauthservice", "VMware"),
+    ("qemu-ga", "QEMU"),
+    ("prl_cc", "Parallels"),
+    ("prl_tools", "Parallels"),
+    ("vmsrvc", "Microsoft Virtual PC"),
+    ("vmusrvc", "Microsoft Virtual PC"),
+    ("xenservice", "Xen"),
+];
+
+/// Kernel modules loaded by guest additions (names as in /proc/modules).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const LINUX_MODULES: [(&str, &str); 12] = [
+    ("vboxguest", "VirtualBox"),
+    ("vboxsf", "VirtualBox"),
+    ("vmw_balloon", "VMware"),
+    ("vmw_vmci", "VMware"),
+    ("vmxnet", "VMware"),
+    ("virtio_pci", "QEMU/KVM (virtio)"),
+    ("virtio_net", "QEMU/KVM (virtio)"),
+    ("hv_vmbus", "Microsoft Hyper-V"),
+    ("hv_utils", "Microsoft Hyper-V"),
+    ("hv_netvsc", "Microsoft Hyper-V"),
+    ("hv_storvsc", "Microsoft Hyper-V"),
+    ("hv_blkvsc", "Microsoft Hyper-V"),
+];
+
+/// Driver files under System32\drivers installed by guest tools.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const WINDOWS_DRIVERS: [(&str, &str); 7] = [
+    ("vboxguest.sys", "VirtualBox"),
+    ("vboxsf.sys", "VirtualBox"),
+    ("vboxmouse.sys", "VirtualBox"),
+    ("vboxvideo.sys", "VirtualBox"),
+    ("vmmouse.sys", "VMware"),
+    ("vmhgfs.sys", "VMware"),
+    ("vmmemctl.sys", "VMware"),
+];
+
+/// A guest tool artifact that matched a known hypervisor.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct GuestToolFinding {
+    pub kind: &'static str,
+    pub name: String,
+    pub product: &'static str,
+}
+
+fn lookup(table: &[(&str, &'static str)], name: &str) -> Option<&'static str> {
+    table.iter().find(|(n, _)| *n == name).map(|(_, p)| *p)
+}
+
+/// Match a process name such as "VBoxService.exe" or "vmtoolsd".
+pub fn match_process(name: &str) -> Option<&'static str> {
+    let lower = name.to_lowercase();
+    let base = lower.strip_suffix(".exe").unwrap_or(&lower);
+    lookup(&PROCESSES, base)
+}
+
+/// Match a /proc/modules module name ("-" and "_" are treated alike).
+pub fn match_module(name: &str) -> Option<&'static str> {
+    lookup(&LINUX_MODULES, &name.to_lowercase().replace('-', "_"))
+}
+
+/// Match a driver file name such as "VBoxGuest.sys".
+pub fn match_driver(file: &str) -> Option<&'static str> {
+    lookup(&WINDOWS_DRIVERS, &file.to_lowercase())
+}
+
+fn running_processes() -> Vec<String> {
+    let mut sys = System::new();
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    sys.processes()
+        .values()
+        .map(|p| p.name().to_string_lossy().to_string())
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn loaded_modules() -> Vec<String> {
+    std::fs::read_to_string("/proc/modules")
+        .map(|c| {
+            c.lines()
+                .filter_map(|l| l.split_whitespace().next())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(target_os = "windows")]
+fn installed_drivers() -> Vec<String> {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
+    let dir = std::path::Path::new(&root).join("System32").join("drivers");
+    WINDOWS_DRIVERS
+        .iter()
+        .filter(|(file, _)| dir.join(file).exists())
+        .map(|(file, _)| file.to_string())
+        .collect()
+}
+
+/// Match process, module and driver names and return the unique findings.
+pub fn scan(processes: &[String], modules: &[String], drivers: &[String]) -> Vec<GuestToolFinding> {
+    let mut found = BTreeSet::new();
+    for n in processes {
+        if let Some(product) = match_process(n) {
+            found.insert(GuestToolFinding { kind: "process", name: n.clone(), product });
+        }
+    }
+    for n in modules {
+        if let Some(product) = match_module(n) {
+            found.insert(GuestToolFinding { kind: "kernel module", name: n.clone(), product });
+        }
+    }
+    for n in drivers {
+        if let Some(product) = match_driver(n) {
+            found.insert(GuestToolFinding { kind: "driver", name: n.clone(), product });
+        }
+    }
+    found.into_iter().collect()
+}
+
+/// Look for guest tool processes, kernel modules and drivers and report them.
+pub fn detect_guest_tools() {
+    let processes = running_processes();
+
+    #[cfg(target_os = "linux")]
+    let modules = loaded_modules();
+    #[cfg(not(target_os = "linux"))]
+    let modules: Vec<String> = Vec::new();
+
+    #[cfg(target_os = "windows")]
+    let drivers = installed_drivers();
+    #[cfg(not(target_os = "windows"))]
+    let drivers: Vec<String> = Vec::new();
+
+    let findings = scan(&processes, &modules, &drivers);
+    if findings.is_empty() {
+        println!("[*] No guest tool processes or drivers found");
+    }
+    for f in findings {
+        println!("[*] Guest tool {} \"{}\" indicates {}", f.kind, f.name, f.product);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn s(v: &str) -> String {
+        v.to_string()
+    }
+
+    #[test]
+    fn matches_processes_with_and_without_exe() {
+        assert_eq!(match_process("VBoxService.exe"), Some("VirtualBox"));
+        assert_eq!(match_process("VBoxService.EXE"), Some("VirtualBox"));
+        assert_eq!(match_process("vmtoolsd"), Some("VMware"));
+        assert_eq!(match_process("QEMU-GA.EXE"), Some("QEMU"));
+        assert_eq!(match_process("prl_tools.exe"), Some("Parallels"));
+        assert_eq!(match_process("xenservice.exe"), Some("Xen"));
+    }
+
+    #[test]
+    fn process_match_is_exact_not_substring() {
+        assert_eq!(match_process("vmtoolsd-helper"), None);
+        assert_eq!(match_process("notvboxservice"), None);
+        assert_eq!(match_process("vboxservice.exe.bak"), None);
+        assert_eq!(match_process(""), None);
+    }
+
+    #[test]
+    fn ignores_ordinary_processes() {
+        assert_eq!(match_process("explorer.exe"), None);
+        assert_eq!(match_process("systemd"), None);
+        assert_eq!(match_process("chrome.exe"), None);
+    }
+
+    #[test]
+    fn module_match_ignores_case_and_dash_vs_underscore() {
+        assert_eq!(match_module("vboxguest"), Some("VirtualBox"));
+        assert_eq!(match_module("VBOXGUEST"), Some("VirtualBox"));
+        assert_eq!(match_module("hv-vmbus"), Some("Microsoft Hyper-V"));
+        assert_eq!(match_module("hv_vmbus"), Some("Microsoft Hyper-V"));
+        assert_eq!(match_module("vmw_vmci"), Some("VMware"));
+    }
+
+    #[test]
+    fn ignores_ordinary_modules() {
+        assert_eq!(match_module("nvidia"), None);
+        assert_eq!(match_module("ext4"), None);
+        assert_eq!(match_module("virtio"), None);
+    }
+
+    #[test]
+    fn driver_match_ignores_case() {
+        assert_eq!(match_driver("VBoxGuest.sys"), Some("VirtualBox"));
+        assert_eq!(match_driver("VMHGFS.SYS"), Some("VMware"));
+        assert_eq!(match_driver("vmmemctl.sys"), Some("VMware"));
+        assert_eq!(match_driver("ntfs.sys"), None);
+        assert_eq!(match_driver("vboxguest"), None);
+    }
+
+    #[test]
+    fn scan_with_no_input_finds_nothing() {
+        assert!(scan(&[], &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn scan_ignores_non_matching_input() {
+        let procs = vec![s("bash"), s("explorer.exe")];
+        let mods = vec![s("ext4")];
+        let drivers = vec![s("ntfs.sys")];
+        assert!(scan(&procs, &mods, &drivers).is_empty());
+    }
+
+    #[test]
+    fn scan_deduplicates_repeated_processes() {
+        let procs = vec![s("vmtoolsd"), s("vmtoolsd"), s("bash")];
+        let findings = scan(&procs, &[s("vboxsf")], &[]);
+        assert_eq!(findings.len(), 2);
+    }
+
+    #[test]
+    fn scan_labels_each_kind() {
+        let findings = scan(&[s("qemu-ga")], &[s("hv_vmbus")], &[s("VBoxGuest.sys")]);
+        let kinds: HashSet<&str> = findings.iter().map(|f| f.kind).collect();
+        assert_eq!(findings.len(), 3);
+        assert!(kinds.contains("process"));
+        assert!(kinds.contains("kernel module"));
+        assert!(kinds.contains("driver"));
+    }
+
+    #[test]
+    fn scan_keeps_original_name_and_product() {
+        let findings = scan(&[s("VBoxService.exe")], &[], &[]);
+        assert_eq!(
+            findings,
+            vec![GuestToolFinding {
+                kind: "process",
+                name: s("VBoxService.exe"),
+                product: "VirtualBox",
+            }]
+        );
+    }
+
+    fn assert_table_is_clean(table: &[(&str, &str)]) {
+        let mut seen = HashSet::new();
+        for (name, product) in table {
+            assert_eq!(*name, name.to_lowercase(), "{} must be lowercase", name);
+            assert!(!product.is_empty(), "{} needs a product", name);
+            assert!(seen.insert(*name), "{} is listed twice", name);
+        }
+    }
+
+    #[test]
+    fn marker_tables_are_lowercase_unique_and_labelled() {
+        assert_table_is_clean(&PROCESSES);
+        assert_table_is_clean(&LINUX_MODULES);
+        assert_table_is_clean(&WINDOWS_DRIVERS);
+    }
+
+    #[test]
+    fn process_markers_have_no_exe_suffix() {
+        for (name, _) in PROCESSES.iter() {
+            assert!(!name.ends_with(".exe"), "{} must not end in .exe", name);
+        }
+    }
+
+    #[test]
+    fn process_markers_fit_linux_comm_limit() {
+        for (name, _) in PROCESSES.iter() {
+            assert!(name.len() <= 15, "{} is truncated by the kernel", name);
+        }
+    }
+
+    #[test]
+    fn driver_markers_are_sys_files() {
+        for (name, _) in WINDOWS_DRIVERS.iter() {
+            assert!(name.ends_with(".sys"), "{} must end in .sys", name);
+        }
+    }
+
+    #[test]
+    fn module_markers_use_underscores() {
+        for (name, _) in LINUX_MODULES.iter() {
+            assert!(!name.contains('-'), "{} must use underscores", name);
+        }
+    }
+}

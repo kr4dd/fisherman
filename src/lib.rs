@@ -3,6 +3,7 @@ pub mod strategy;
 pub mod timing;
 pub mod dmi;
 pub mod mac;
+pub mod guest_tools;
 pub mod windows;
 pub mod linux;
 pub mod macos;
@@ -80,6 +81,10 @@ impl OSContext {
 
     pub fn detect_mac(&self) {
         self.strategy.detect_mac();
+    }
+
+    pub fn detect_guest_tools(&self) {
+        self.strategy.detect_guest_tools();
     }
 
 }
