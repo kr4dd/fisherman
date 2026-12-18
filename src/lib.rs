@@ -4,6 +4,7 @@ pub mod timing;
 pub mod dmi;
 pub mod mac;
 pub mod guest_tools;
+pub mod hypervisor_devices;
 pub mod windows;
 pub mod linux;
 pub mod macos;
@@ -85,6 +86,10 @@ impl OSContext {
 
     pub fn detect_guest_tools(&self) {
         self.strategy.detect_guest_tools();
+    }
+
+    pub fn detect_hypervisor_devices(&self) {
+        self.strategy.detect_hypervisor_devices();
     }
 
 }

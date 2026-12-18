@@ -27,4 +27,9 @@ pub trait OSStrategy {
     fn detect_guest_tools(&self) {
         crate::guest_tools::detect_guest_tools();
     }
+
+    /// Hypervisor device nodes. Shared across all OSes by default.
+    fn detect_hypervisor_devices(&self) {
+        crate::hypervisor_devices::detect_hypervisor_devices();
+    }
 }
