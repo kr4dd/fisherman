@@ -32,4 +32,9 @@ pub trait OSStrategy {
     fn detect_hypervisor_devices(&self) {
         crate::hypervisor_devices::detect_hypervisor_devices();
     }
+
+    /// Low CPU count and RAM size. Shared across all OSes by default.
+    fn detect_low_resources(&self) {
+        crate::resources::detect_low_resources();
+    }
 }
