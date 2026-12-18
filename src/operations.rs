@@ -24,4 +24,7 @@ pub fn run_os_specific_operations() {
     println!("\n[-] Checking guest tool processes and drivers");
     context.detect_guest_tools();
 
+    println!("\n[-] Checking hypervisor device nodes");
+    context.detect_hypervisor_devices();
+
 }
