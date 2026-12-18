@@ -13,14 +13,15 @@ mingw-w64
 
 ## Detection techniques
 
-| Technique | Linux | Windows |
-|---|---|---|
-| CPUID timing check | Yes | Yes |
-| DMI/SMBIOS string check | Yes | Yes |
-| MAC address prefix check | Yes | Yes |
-| Guest tool processes and drivers | Yes | Yes |
-| Hypervisor device nodes | Yes | Yes |
-| Low CPU count and RAM size | Yes | Yes |
+| Technique | Linux | Windows | macOS |
+|---|---|---|---|
+| CPUID timing check | Yes | Yes | Shared check, untested |
+| DMI/SMBIOS string check | Yes | Yes | No |
+| MAC address prefix check | Yes | Yes | Shared check, untested |
+| Guest tool processes and drivers | Yes | Yes | Processes only |
+| Hypervisor device nodes | Yes | Yes | No |
+| Low CPU count and RAM size | Yes | Yes | Shared check, untested |
+| `sysctl` hypervisor flags and `ioreg` model | No | No | Yes |
 
 The DMI check reads the vendor, product and BIOS strings and matches them against known hypervisor markers (VirtualBox, VMware, QEMU, KVM, Bochs, Xen, Parallels, Hyper-V). The short `xen` and `kvm` markers only match as whole words. On Linux it reads `/sys/class/dmi/id/`; on Windows it reads `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
 
@@ -32,6 +33,8 @@ The device node check looks for device files created by guest drivers. On Linux 
 
 The resource check reports the logical CPU count and total RAM, and flags fewer than 2 CPUs or less than 3 GiB of RAM. The RAM limit sits below 4 GiB because a VM configured with 4 GB reports a little less. This is weak evidence on its own, since old laptops, containers and small cloud instances can also trip it.
 
+The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and the VMM flag in `machdep.cpu.features`, and matches `hw.model` and the `IOPlatformExpertDevice` entry against markers for VMware, VirtualBox, Parallels, QEMU, Xen and Apple's Virtualization framework (`VirtualMac`). The short `xen` marker only matches as a whole word. It has not been run on a real Mac or Mac VM yet.
+
 ## Roadmap
 
 ### Done
@@ -42,15 +45,15 @@ The resource check reports the logical CPU count and total RAM, and flags fewer 
 - [x] Guest-tool drivers and processes (for example `vboxguest`, `vmtoolsd`).
 - [x] Hypervisor device nodes (for example `/dev/vboxguest`, `\\.\VBoxGuest`).
 - [x] Low CPU core count or RAM size.
+- [x] Replace the stubbed macOS functions with `sysctl` and `ioreg` checks (hypervisor flag, hardware model, platform device).
 
 ### Next: macOS support
-- [ ] Replace the stubbed macOS `detect_vbox`, `detect_vmware` and CPUID functions with real checks.
-- [ ] Hardware model: `sysctl hw.model` should contain "Mac" on real hardware, and `kern.hv_vmm_present` reports a hypervisor.
-- [ ] I/O Kit registry: `IOPlatformExpertDevice` fields (serial number, board-id, manufacturer) and USB vendor names containing VirtualBox, VMware or Parallels.
-- [ ] Add macOS entries to the guest tool tables and mark macOS in the README table for each shared check.
+- [ ] Test the macOS checks on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
+- [ ] Read more `IOPlatformExpertDevice` fields (serial number, board-id) and USB vendor names.
+- [ ] Add macOS guest tool process names and a macOS device node check.
 
 ### Next: Linux depth
-- [ ] Replace the Linux stubs in `src/linux/` with real checks, if they are stubs.
+- [ ] Replace the Linux stubs in `src/linux/` with real checks; the three functions there are stubs like the macOS ones were.
 - [ ] Read `/proc/cpuinfo` for the hypervisor flag and `/sys/class/dmi/id/` vendor fields beyond the ones already checked.
 - [ ] Read `/proc/scsi/scsi` and disk model names for virtual disk vendors.
 - [ ] Check `systemd-detect-virt` output and `/proc/1/cgroup` to tell containers from VMs.
