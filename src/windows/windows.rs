@@ -1,4 +1,5 @@
 use crate::windows::find_running_processes;
+#[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::__cpuid;
 
 
@@ -24,6 +25,7 @@ pub fn detect_vmware_usage() {
 } 
 
 /// Known hypervisor vendor IDs (12 bytes: EBX, ECX, EDX of CPUID leaf 0x40000000)
+#[cfg(target_arch = "x86_64")]
 const HYPERVISOR_VENDORS: [(&[u8; 12], &str); 5] = [
     (b"KVMKVMKVM\0\0\0", "KVM"),
     (b"Microsoft Hv", "Microsoft Hyper-V"),
@@ -33,6 +35,7 @@ const HYPERVISOR_VENDORS: [(&[u8; 12], &str); 5] = [
 ];
 
 /// Detect VM based on CPUID
+#[cfg(target_arch = "x86_64")]
 pub fn detect_hypervisor_based_on_cpuid() {
     // SAFETY: CPUID is available on every x86_64 CPU.
     let leaf1 = unsafe { __cpuid(1) };
@@ -60,4 +63,10 @@ pub fn detect_hypervisor_based_on_cpuid() {
             String::from_utf8_lossy(&vendor_id).trim_end_matches('\0')
         ),
     }
+}
+
+/// The CPUID check is only implemented for x86_64.
+#[cfg(not(target_arch = "x86_64"))]
+pub fn detect_hypervisor_based_on_cpuid() {
+    println!("[*] CPUID hypervisor check not supported on this architecture");
 }
