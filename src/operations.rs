@@ -21,4 +21,7 @@ pub fn run_os_specific_operations() {
     println!("\n[-] Checking MAC address prefixes");
     context.detect_mac();
 
+    println!("\n[-] Checking guest tool processes and drivers");
+    context.detect_guest_tools();
+
 }

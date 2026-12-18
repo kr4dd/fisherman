@@ -22,4 +22,9 @@ pub trait OSStrategy {
     fn detect_mac(&self) {
         crate::mac::detect_mac();
     }
+
+    /// Guest tool processes, kernel modules and drivers. Shared across all OSes by default.
+    fn detect_guest_tools(&self) {
+        crate::guest_tools::detect_guest_tools();
+    }
 }
