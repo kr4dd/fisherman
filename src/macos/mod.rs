@@ -23,5 +23,6 @@ impl OSStrategy for MacOSStrategy {
 
     fn detect_hypervisor_based_on_cpuid(&self) {
         macos::detect_hypervisor_based_on_cpuid();
+        crate::cpuid_vendor::report_vendor_if_present();
     }
 }

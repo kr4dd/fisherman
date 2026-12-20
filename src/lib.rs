@@ -6,6 +6,7 @@ pub mod mac;
 pub mod guest_tools;
 pub mod hypervisor_devices;
 pub mod resources;
+pub mod cpuid_vendor;
 pub mod windows;
 pub mod linux;
 pub mod macos;
