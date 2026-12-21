@@ -38,6 +38,11 @@ pub trait OSStrategy {
         crate::registry_keys::detect_registry_keys();
     }
 
+    /// Container indicators. Linux only; other OSes print a notice.
+    fn detect_container(&self) {
+        crate::container::detect_container();
+    }
+
     /// Low CPU count and RAM size. Shared across all OSes by default.
     fn detect_low_resources(&self) {
         crate::resources::detect_low_resources();
