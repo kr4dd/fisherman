@@ -33,6 +33,11 @@ pub trait OSStrategy {
         crate::hypervisor_devices::detect_hypervisor_devices();
     }
 
+    /// Guest tool registry keys. Windows only; other OSes print a notice.
+    fn detect_registry_keys(&self) {
+        crate::registry_keys::detect_registry_keys();
+    }
+
     /// Low CPU count and RAM size. Shared across all OSes by default.
     fn detect_low_resources(&self) {
         crate::resources::detect_low_resources();

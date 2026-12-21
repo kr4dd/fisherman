@@ -20,17 +20,20 @@ mingw-w64
 | MAC address prefix check | Yes | Yes | Shared check, untested |
 | Guest tool processes and drivers | Yes | Yes | Processes only |
 | Hypervisor device nodes | Yes | Yes | No |
+| Guest tool registry keys | No | Yes | No |
 | Low CPU count and RAM size | Yes | Yes | Shared check, untested |
 | `/proc/cpuinfo` hypervisor flag and disk model strings | Yes | No | No |
 | `sysctl` hypervisor flags and `ioreg` model | No | No | Yes |
 
 The DMI check reads the vendor, product and BIOS strings and matches them against known hypervisor markers (VirtualBox, VMware, QEMU, KVM, Bochs, Xen, Parallels, Hyper-V). The short `xen` and `kvm` markers only match as whole words. On Linux it reads `/sys/class/dmi/id/`; on Windows it reads `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
 
-The MAC check lists the network interfaces and compares the first three bytes of each address with the OUI prefixes of known hypervisors (VirtualBox, VMware, Parallels, Xen, Hyper-V, QEMU/KVM, Virtual PC). It can be bypassed by assigning a custom MAC to the virtual NIC.
+The MAC check lists the network interfaces and compares the first three bytes of each address with the OUI prefixes of known hypervisors (VirtualBox, VMware, Parallels, Xen, Hyper-V, QEMU/KVM, Proxmox VE, Sun/Oracle, Virtual Iron, Virtual PC). The VirtualBox host-only prefix `0A:00:27` has its own label, because host-only adapters also exist on the host and a match only shows that VirtualBox is installed. The check can be bypassed by assigning a custom MAC to the virtual NIC.
 
 The guest tool check looks for helper processes such as `vboxservice` and `vmtoolsd` on every OS. On Linux it also reads the loaded kernel modules from `/proc/modules` (for example `vboxguest`, `vmw_vmci`, `hv_vmbus`); on Windows it checks for guest driver files such as `VBoxGuest.sys` in `System32\drivers`. The `virtio_pci` and `virtio_net` modules can also be loaded on a KVM host, so they may flag a host as a guest.
 
 The device node check looks for device files created by guest drivers. On Linux it checks `/dev/vboxguest`, `/dev/vboxuser` and `/sys/bus/vmbus`; on Windows it tries to open `\\.\VBoxMiniRdrDN`, `\\.\VBoxGuest`, `\\.\HGFS` and `\\.\vmci`. A Windows device counts as present unless the open fails with "not found".
+
+The Windows registry check tests whether keys left by guest tools and virtual hardware exist under `HKLM`: the VirtualBox Guest Additions key, the `VBOX__` ACPI tables, the `VBoxGuest`, `VBoxMouse`, `VBoxService`, `VBoxSF` and `VBoxVideo` services, the VMware Tools key and the `vmci`, `vmmouse` and `vmhgfs` services, and the Hyper-V `Virtual Machine\Guest\Parameters` key. Host-side keys such as `Oracle\VirtualBox` and the `VBoxDrv` service are left out so a host is not flagged. A key that cannot be opened for any reason, including access denied, counts as absent. It has not been run on a real VM yet.
 
 The resource check reports the logical CPU count and total RAM, and flags fewer than 2 CPUs or less than 3 GiB of RAM. The RAM limit sits below 4 GiB because a VM configured with 4 GB reports a little less. This is weak evidence on its own, since old laptops, containers and small cloud instances can also trip it.
 
@@ -50,6 +53,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Low CPU core count or RAM size.
 - [x] Replace the stubbed macOS functions with `sysctl` and `ioreg` checks (hypervisor flag, hardware model, platform device).
 - [x] Replace the stubbed Linux functions with `/proc/cpuinfo`, `/sys/hypervisor` and disk model checks.
+- [x] Windows registry keys left by guest tools, such as `HKLM\SOFTWARE\VMware, Inc.` and VirtualBox Guest Additions keys.
 
 ### Next: macOS support
 - [ ] Test the macOS checks on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
@@ -63,7 +67,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [ ] Check `systemd-detect-virt` output and `/proc/1/cgroup` to tell containers from VMs.
 
 ### Next: Windows depth
-- [ ] Registry keys and values left by guest tools, such as `HKLM\SOFTWARE\VMware, Inc.` and VirtualBox Guest Additions keys.
+- [ ] Test the registry key check on real VirtualBox, VMware and Hyper-V guests and on a host with each product installed.
 - [ ] Disk and adapter names (model strings and network adapter descriptions).
 - [ ] Disk size and removable-drive filtering as a resource check.
 

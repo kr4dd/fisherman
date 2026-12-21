@@ -27,6 +27,9 @@ pub fn run_os_specific_operations() {
     println!("\n[-] Checking hypervisor device nodes");
     context.detect_hypervisor_devices();
 
+    println!("\n[-] Checking guest tool registry keys");
+    context.detect_registry_keys();
+
     println!("\n[-] Checking CPU count and RAM size");
     context.detect_low_resources();
 
