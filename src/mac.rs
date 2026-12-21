@@ -9,8 +9,13 @@
 use sysinfo::Networks;
 
 /// Known hypervisor OUI prefixes (first three bytes of the MAC address).
-const PREFIXES: [([u8; 3], &str); 10] = [
+///
+/// 0A:00:27 is given to VirtualBox host-only adapters, which also exist on
+/// the host, so it shows VirtualBox is installed rather than that this
+/// machine is a guest.
+const PREFIXES: [([u8; 3], &str); 14] = [
     ([0x08, 0x00, 0x27], "VirtualBox"),
+    ([0x0A, 0x00, 0x27], "VirtualBox host-only adapter"),
     ([0x00, 0x05, 0x69], "VMware"),
     ([0x00, 0x0C, 0x29], "VMware"),
     ([0x00, 0x1C, 0x14], "VMware"),
@@ -19,7 +24,10 @@ const PREFIXES: [([u8; 3], &str); 10] = [
     ([0x00, 0x16, 0x3E], "Xen"),
     ([0x00, 0x15, 0x5D], "Microsoft Hyper-V"),
     ([0x52, 0x54, 0x00], "QEMU/KVM"),
+    ([0xBC, 0x24, 0x11], "Proxmox VE"),
     ([0x00, 0x03, 0xFF], "Microsoft Virtual PC"),
+    ([0x00, 0x80, 0x27], "Sun/Oracle"),
+    ([0x00, 0x0F, 0x4B], "Virtual Iron"),
 ];
 
 /// A network interface whose MAC address matched a known hypervisor prefix.
@@ -90,6 +98,7 @@ pub fn detect_mac() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
     fn matches_known_hypervisors() {
@@ -112,9 +121,46 @@ mod tests {
     }
 
     #[test]
+    fn matches_added_prefixes() {
+        assert_eq!(
+            match_prefix(&[0x0A, 0x00, 0x27, 0x00, 0x00, 0x0D]),
+            Some("VirtualBox host-only adapter")
+        );
+        assert_eq!(
+            match_prefix(&[0xBC, 0x24, 0x11, 0x01, 0x02, 0x03]),
+            Some("Proxmox VE")
+        );
+        assert_eq!(
+            match_prefix(&[0x00, 0x80, 0x27, 0x01, 0x02, 0x03]),
+            Some("Sun/Oracle")
+        );
+        assert_eq!(
+            match_prefix(&[0x00, 0x0F, 0x4B, 0x01, 0x02, 0x03]),
+            Some("Virtual Iron")
+        );
+    }
+
+    #[test]
+    fn host_only_adapter_is_not_labelled_plain_virtualbox() {
+        assert_ne!(
+            match_prefix(&[0x0A, 0x00, 0x27, 0x00, 0x00, 0x00]),
+            match_prefix(&[0x08, 0x00, 0x27, 0x00, 0x00, 0x00])
+        );
+    }
+
+    #[test]
     fn ignores_physical_hardware() {
         assert_eq!(match_prefix(&[0x3C, 0x52, 0x82, 0x01, 0x02, 0x03]), None);
         assert_eq!(match_prefix(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x00]), None);
+    }
+
+    #[test]
+    fn prefixes_are_unique_and_labelled() {
+        let mut seen = HashSet::new();
+        for (prefix, product) in PREFIXES.iter() {
+            assert!(!product.is_empty());
+            assert!(seen.insert(*prefix), "{:?} listed twice", prefix);
+        }
     }
 
     #[test]
