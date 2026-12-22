@@ -23,6 +23,12 @@ const PROCESSES: [(&str, &str); 14] = [
     ("xenservice", "Xen"),
 ];
 
+/// Guest tool daemons of macOS guests. Kept apart from `PROCESSES` because
+/// macOS reports full process names, so the 15 byte Linux comm limit does not
+/// apply. Never add host side processes here (for example Parallels'
+/// prl_disp_service), they would flag a Mac host as a VM.
+const MACOS_PROCESSES: [(&str, &str); 1] = [("vmware-tools-daemon", "VMware")];
+
 /// Kernel modules loaded by guest additions (names as in /proc/modules).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const LINUX_MODULES: [(&str, &str); 12] = [
@@ -64,11 +70,12 @@ fn lookup(table: &[(&str, &'static str)], name: &str) -> Option<&'static str> {
     table.iter().find(|(n, _)| *n == name).map(|(_, p)| *p)
 }
 
-/// Match a process name such as "VBoxService.exe" or "vmtoolsd".
+/// Match a process name such as "VBoxService.exe", "vmtoolsd" or
+/// "vmware-tools-daemon".
 pub fn match_process(name: &str) -> Option<&'static str> {
     let lower = name.to_lowercase();
     let base = lower.strip_suffix(".exe").unwrap_or(&lower);
-    lookup(&PROCESSES, base)
+    lookup(&PROCESSES, base).or_else(|| lookup(&MACOS_PROCESSES, base))
 }
 
 /// Match a /proc/modules module name ("-" and "_" are treated alike).
@@ -177,6 +184,20 @@ mod tests {
     }
 
     #[test]
+    fn matches_macos_vmware_tools_daemon() {
+        assert_eq!(match_process("vmware-tools-daemon"), Some("VMware"));
+        assert_eq!(match_process("VMware-Tools-Daemon"), Some("VMware"));
+    }
+
+    #[test]
+    fn macos_process_match_is_exact_and_skips_host_processes() {
+        assert_eq!(match_process("vmware-tools-daemon-helper"), None);
+        assert_eq!(match_process("vmware-tools-cli"), None);
+        assert_eq!(match_process("prl_disp_service"), None);
+        assert_eq!(match_process("vmware-vmx"), None);
+    }
+
+    #[test]
     fn process_match_is_exact_not_substring() {
         assert_eq!(match_process("vmtoolsd-helper"), None);
         assert_eq!(match_process("notvboxservice"), None);
@@ -237,6 +258,20 @@ mod tests {
     }
 
     #[test]
+    fn scan_finds_macos_daemon_among_ordinary_processes() {
+        let procs = vec![s("launchd"), s("vmware-tools-daemon"), s("Finder")];
+        let findings = scan(&procs, &[], &[]);
+        assert_eq!(
+            findings,
+            vec![GuestToolFinding {
+                kind: "process",
+                name: s("vmware-tools-daemon"),
+                product: "VMware",
+            }]
+        );
+    }
+
+    #[test]
     fn scan_labels_each_kind() {
         let findings = scan(&[s("qemu-ga")], &[s("hv_vmbus")], &[s("VBoxGuest.sys")]);
         let kinds: HashSet<&str> = findings.iter().map(|f| f.kind).collect();
@@ -271,13 +306,25 @@ mod tests {
     #[test]
     fn marker_tables_are_lowercase_unique_and_labelled() {
         assert_table_is_clean(&PROCESSES);
+        assert_table_is_clean(&MACOS_PROCESSES);
         assert_table_is_clean(&LINUX_MODULES);
         assert_table_is_clean(&WINDOWS_DRIVERS);
     }
 
     #[test]
+    fn macos_markers_do_not_repeat_shared_markers() {
+        for (name, _) in MACOS_PROCESSES.iter() {
+            assert!(
+                PROCESSES.iter().all(|(n, _)| n != name),
+                "{} is already in PROCESSES",
+                name
+            );
+        }
+    }
+
+    #[test]
     fn process_markers_have_no_exe_suffix() {
-        for (name, _) in PROCESSES.iter() {
+        for (name, _) in PROCESSES.iter().chain(MACOS_PROCESSES.iter()) {
             assert!(!name.ends_with(".exe"), "{} must not end in .exe", name);
         }
     }
