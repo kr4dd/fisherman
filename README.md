@@ -16,7 +16,7 @@ mingw-w64
 | Technique | Linux | Windows | macOS |
 |---|---|---|---|
 | CPUID timing check | Yes | Yes | Shared check, untested |
-| DMI/SMBIOS string check | Yes | Yes | No |
+| DMI/SMBIOS string check | Yes | Yes | I/O Kit platform fields, untested |
 | MAC address prefix check | Yes | Yes | Shared check, untested |
 | Guest tool processes and drivers | Yes | Yes | Processes only |
 | Hypervisor device nodes | Yes | Yes | No |
@@ -42,7 +42,7 @@ The resource check reports the logical CPU count and total RAM, and flags fewer 
 
 The Linux check reads the `hypervisor` flag from the `flags` (x86) or `Features` (ARM) line of `/proc/cpuinfo`, and `/sys/hypervisor/type` when it exists. It also reads the vendor and model of each disk under `/sys/block/*/device` and matches them against VirtualBox (`VBOX`), VMware, QEMU and Hyper-V (`Virtual Disk`) strings. The `hypervisor` flag also appears on WSL2 and in nested setups, and NVMe or virtio disks may not expose vendor and model files, so those guests may not match the disk check. It has not been run on a real VM yet.
 
-The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and the VMM flag in `machdep.cpu.features`, and matches `hw.model` and the `IOPlatformExpertDevice` entry against markers for VMware, VirtualBox, Parallels, QEMU, Xen and Apple's Virtualization framework (`VirtualMac`). The short `xen` marker only matches as a whole word. It has not been run on a real Mac or Mac VM yet.
+The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and the VMM flag in `machdep.cpu.features`, and matches `hw.model` and the `IOPlatformExpertDevice` entry against markers for VMware, VirtualBox, Parallels, QEMU, Xen and Apple's Virtualization framework (`VirtualMac`, `Apple Virtual Machine` and the board ID `VMA2MACOSAP`). The short `xen` marker only matches as a whole word. macOS has no SMBIOS tables, so the DMI step reads the `IOPlatformExpertDevice` properties `board-id`, `model`, `manufacturer` and `product-name` and every `USB Vendor Name` from `IOUSBHostDevice`, and reports hypervisor names in them. It also notes an empty or `0` `IOPlatformSerialNumber`, a placeholder some hypervisors use; this is weak evidence because it is not tied to a named product. A USB device whose vendor string names a hypervisor can also appear on a host that has such software installed. It has not been run on a real Mac or Mac VM yet.
 
 ## Roadmap
 
@@ -59,10 +59,10 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Windows registry keys left by guest tools, such as `HKLM\SOFTWARE\VMware, Inc.` and VirtualBox Guest Additions keys.
 - [x] Linux container detection with `systemd-detect-virt` output and `/proc/1/cgroup`.
 - [x] More `/sys/class/dmi/id/` fields (chassis, BIOS version, product family and serial) and cloud platform markers.
+- [x] More `IOPlatformExpertDevice` fields (serial number, board-id) and USB vendor names on macOS.
 
 ### Next: macOS support
-- [ ] Test the macOS checks on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
-- [ ] Read more `IOPlatformExpertDevice` fields (serial number, board-id) and USB vendor names.
+- [ ] Test the macOS checks, including the I/O Kit fields, on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
 - [ ] Add macOS guest tool process names and a macOS device node check.
 
 ### Next: Linux depth
