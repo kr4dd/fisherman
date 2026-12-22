@@ -21,6 +21,7 @@ mingw-w64
 | Guest tool processes and drivers | Yes | Yes | Processes only |
 | Hypervisor device nodes | Yes | Yes | No |
 | Guest tool registry keys | No | Yes | No |
+| Container indicators | Yes | No | No |
 | Low CPU count and RAM size | Yes | Yes | Shared check, untested |
 | `/proc/cpuinfo` hypervisor flag and disk model strings | Yes | No | No |
 | `sysctl` hypervisor flags and `ioreg` model | No | No | Yes |
@@ -34,6 +35,8 @@ The guest tool check looks for helper processes such as `vboxservice` and `vmtoo
 The device node check looks for device files created by guest drivers. On Linux it checks `/dev/vboxguest`, `/dev/vboxuser` and `/sys/bus/vmbus`; on Windows it tries to open `\\.\VBoxMiniRdrDN`, `\\.\VBoxGuest`, `\\.\HGFS` and `\\.\vmci`. A Windows device counts as present unless the open fails with "not found".
 
 The Windows registry check tests whether keys left by guest tools and virtual hardware exist under `HKLM`: the VirtualBox Guest Additions key, the `VBOX__` ACPI tables, the `VBoxGuest`, `VBoxMouse`, `VBoxService`, `VBoxSF` and `VBoxVideo` services, the VMware Tools key and the `vmci`, `vmmouse` and `vmhgfs` services, and the Hyper-V `Virtual Machine\Guest\Parameters` key. Host-side keys such as `Oracle\VirtualBox` and the `VBoxDrv` service are left out so a host is not flagged. A key that cannot be opened for any reason, including access denied, counts as absent. It has not been run on a real VM yet.
+
+The Linux container check tells containers apart from VMs, since a container shares the host kernel and the hypervisor checks do not see it. It looks for Docker, Kubernetes, Podman and LXC markers in the `/proc/1/cgroup` path, the `container=` variable in `/proc/1/environ` (readable as root only), the files `/.dockerenv`, `/run/.containerenv` and `/proc/sys/fs/binfmt_misc/WSLInterop`, and the output of `systemd-detect-virt --container` when systemd is installed. A container with a private cgroup namespace on cgroup v2 shows only `0::/` in the cgroup file, so it may match nothing there. Runtimes do not guarantee these signals, so a miss does not prove the process is outside a container. It has not been run in a real container yet.
 
 The resource check reports the logical CPU count and total RAM, and flags fewer than 2 CPUs or less than 3 GiB of RAM. The RAM limit sits below 4 GiB because a VM configured with 4 GB reports a little less. This is weak evidence on its own, since old laptops, containers and small cloud instances can also trip it.
 
@@ -54,6 +57,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Replace the stubbed macOS functions with `sysctl` and `ioreg` checks (hypervisor flag, hardware model, platform device).
 - [x] Replace the stubbed Linux functions with `/proc/cpuinfo`, `/sys/hypervisor` and disk model checks.
 - [x] Windows registry keys left by guest tools, such as `HKLM\SOFTWARE\VMware, Inc.` and VirtualBox Guest Additions keys.
+- [x] Linux container detection with `systemd-detect-virt` output and `/proc/1/cgroup`.
 
 ### Next: macOS support
 - [ ] Test the macOS checks on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
@@ -62,9 +66,9 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 
 ### Next: Linux depth
 - [ ] Test the Linux checks on real VirtualBox, VMware, QEMU/KVM and Hyper-V guests and on bare metal.
+- [ ] Test the container check in Docker, Podman, LXC and Kubernetes containers, and on a host without systemd.
 - [ ] Cover NVMe and virtio disks, which do not expose vendor and model files the same way.
 - [ ] Read more `/sys/class/dmi/id/` vendor fields beyond the ones already checked.
-- [ ] Check `systemd-detect-virt` output and `/proc/1/cgroup` to tell containers from VMs.
 
 ### Next: Windows depth
 - [ ] Test the registry key check on real VirtualBox, VMware and Hyper-V guests and on a host with each product installed.
