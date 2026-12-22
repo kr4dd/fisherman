@@ -26,7 +26,7 @@ mingw-w64
 | `/proc/cpuinfo` hypervisor flag and disk model strings | Yes | No | No |
 | `sysctl` hypervisor flags and `ioreg` model | No | No | Yes |
 
-The DMI check reads the vendor, product and BIOS strings and matches them against known hypervisor markers (VirtualBox, VMware, QEMU, KVM, Bochs, Xen, Parallels, Hyper-V). The short `xen` and `kvm` markers only match as whole words. On Linux it reads `/sys/class/dmi/id/`; on Windows it reads `HKLM\HARDWARE\DESCRIPTION\System\BIOS`.
+The DMI check reads the vendor, product and BIOS strings and matches them against known hypervisor markers (VirtualBox, VMware, QEMU, KVM, Bochs, Xen, Parallels, Hyper-V) and cloud platform markers (Amazon EC2, Google Compute Engine, DigitalOcean, OpenStack and the Azure chassis asset tag). The short `xen` and `kvm` markers only match as whole words. On Linux it reads `sys_vendor`, `product_name`, `product_version`, `product_family`, `product_serial`, `board_vendor`, `board_name`, `bios_vendor`, `bios_version`, `chassis_vendor` and `chassis_asset_tag` from `/sys/class/dmi/id/`; `product_serial` is only readable as root and is skipped otherwise. On Windows it reads `HKLM\HARDWARE\DESCRIPTION\System\BIOS`. Amazon EC2 bare-metal instances also report `Amazon EC2`, so that marker can flag a bare-metal host.
 
 The MAC check lists the network interfaces and compares the first three bytes of each address with the OUI prefixes of known hypervisors (VirtualBox, VMware, Parallels, Xen, Hyper-V, QEMU/KVM, Proxmox VE, Sun/Oracle, Virtual Iron, Virtual PC). The VirtualBox host-only prefix `0A:00:27` has its own label, because host-only adapters also exist on the host and a match only shows that VirtualBox is installed. The check can be bypassed by assigning a custom MAC to the virtual NIC.
 
@@ -58,6 +58,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Replace the stubbed Linux functions with `/proc/cpuinfo`, `/sys/hypervisor` and disk model checks.
 - [x] Windows registry keys left by guest tools, such as `HKLM\SOFTWARE\VMware, Inc.` and VirtualBox Guest Additions keys.
 - [x] Linux container detection with `systemd-detect-virt` output and `/proc/1/cgroup`.
+- [x] More `/sys/class/dmi/id/` fields (chassis, BIOS version, product family and serial) and cloud platform markers.
 
 ### Next: macOS support
 - [ ] Test the macOS checks on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
@@ -67,8 +68,8 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 ### Next: Linux depth
 - [ ] Test the Linux checks on real VirtualBox, VMware, QEMU/KVM and Hyper-V guests and on bare metal.
 - [ ] Test the container check in Docker, Podman, LXC and Kubernetes containers, and on a host without systemd.
+- [ ] Check the new DMI fields and cloud markers on real EC2, GCE, DigitalOcean, OpenStack and Azure instances.
 - [ ] Cover NVMe and virtio disks, which do not expose vendor and model files the same way.
-- [ ] Read more `/sys/class/dmi/id/` vendor fields beyond the ones already checked.
 
 ### Next: Windows depth
 - [ ] Test the registry key check on real VirtualBox, VMware and Hyper-V guests and on a host with each product installed.

@@ -8,13 +8,19 @@
 //! its CPUID signature.
 
 /// DMI fields inspected on Linux (files under /sys/class/dmi/id/).
-pub const DMI_FIELDS: [&str; 6] = [
+/// `product_serial` is only readable as root; unreadable fields are skipped.
+pub const DMI_FIELDS: [&str; 11] = [
     "sys_vendor",
     "product_name",
     "product_version",
+    "product_family",
+    "product_serial",
     "board_vendor",
     "board_name",
     "bios_vendor",
+    "bios_version",
+    "chassis_vendor",
+    "chassis_asset_tag",
 ];
 
 /// Registry values under HKLM\HARDWARE\DESCRIPTION\System\BIOS that mirror SMBIOS strings.
@@ -30,7 +36,7 @@ pub const WINDOWS_BIOS_VALUES: [&str; 7] = [
 
 /// Lowercase markers that indicate a virtual machine: (marker, product, whole_word).
 /// Short markers must match a whole word to avoid hits inside unrelated strings.
-const MARKERS: [(&str, &str, bool); 10] = [
+const MARKERS: [(&str, &str, bool); 15] = [
     ("virtualbox", "VirtualBox", false),
     ("innotek", "VirtualBox", false),
     ("vmware", "VMware", false),
@@ -41,6 +47,11 @@ const MARKERS: [(&str, &str, bool); 10] = [
     ("xen", "Xen", true),
     ("parallels", "Parallels", false),
     ("virtual machine", "Microsoft Hyper-V", false),
+    ("amazon ec2", "Amazon EC2", false),
+    ("google compute engine", "Google Compute Engine", false),
+    ("digitalocean", "DigitalOcean", false),
+    ("openstack", "OpenStack", false),
+    ("7783-7084-3265-9085-8269-3286-77", "Microsoft Azure", false),
 ];
 
 /// A DMI field whose value matched a known VM marker.
@@ -164,6 +175,7 @@ pub fn detect_dmi() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
     fn matches_known_hypervisors() {
@@ -219,5 +231,66 @@ mod tests {
         assert!(WINDOWS_BIOS_VALUES.contains(&"SystemManufacturer"));
         assert!(WINDOWS_BIOS_VALUES.contains(&"SystemProductName"));
         assert!(WINDOWS_BIOS_VALUES.contains(&"BIOSVendor"));
+    }
+
+    #[test]
+    fn matches_cloud_platform_strings() {
+        assert_eq!(match_marker("Amazon EC2"), Some("Amazon EC2"));
+        assert_eq!(
+            match_marker("Google Compute Engine"),
+            Some("Google Compute Engine")
+        );
+        assert_eq!(match_marker("DigitalOcean"), Some("DigitalOcean"));
+        assert_eq!(match_marker("OpenStack Nova"), Some("OpenStack"));
+    }
+
+    #[test]
+    fn matches_azure_chassis_asset_tag() {
+        assert_eq!(
+            match_marker("7783-7084-3265-9085-8269-3286-77"),
+            Some("Microsoft Azure")
+        );
+        assert_eq!(match_marker("7783-7084-3265-9085-8269-3286-78"), None);
+    }
+
+    #[test]
+    fn cloud_markers_ignore_similar_vendors() {
+        assert_eq!(match_marker("Google"), None);
+        assert_eq!(match_marker("Amazon.com"), None);
+        assert_eq!(match_marker("No Asset Tag"), None);
+        assert_eq!(match_marker("Ocean Systems"), None);
+    }
+
+    #[test]
+    fn vmware_serial_and_qemu_bios_version_match() {
+        assert_eq!(
+            match_marker("VMware-56 4d 2f 7a 11 22 33 44-55 66"),
+            Some("VMware")
+        );
+        assert_eq!(
+            match_marker("rel-1.16.2-0-gea1b7a073390-prebuilt.qemu.org"),
+            Some("QEMU")
+        );
+    }
+
+    #[test]
+    fn linux_fields_include_chassis_bios_and_family() {
+        for name in [
+            "chassis_vendor",
+            "chassis_asset_tag",
+            "bios_version",
+            "product_family",
+            "product_serial",
+        ] {
+            assert!(DMI_FIELDS.contains(&name), "{} missing", name);
+        }
+    }
+
+    #[test]
+    fn linux_fields_are_unique() {
+        let mut seen = HashSet::new();
+        for name in DMI_FIELDS.iter() {
+            assert!(seen.insert(*name), "{} listed twice", name);
+        }
     }
 }
