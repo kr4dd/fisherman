@@ -25,4 +25,9 @@ impl OSStrategy for MacOSStrategy {
         macos::detect_hypervisor_based_on_cpuid();
         crate::cpuid_vendor::report_vendor_if_present();
     }
+
+    /// macOS has no SMBIOS tables to read; the I/O Kit platform fields play the same role.
+    fn detect_dmi(&self) {
+        macos::detect_platform_fields();
+    }
 }
