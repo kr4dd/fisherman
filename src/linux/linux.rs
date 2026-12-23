@@ -14,6 +14,11 @@ const DISK_MARKERS: [(&str, &str); 5] = [
     ("virtualbox", "VirtualBox"),
 ];
 
+/// Kernel drivers behind paravirtual block devices. Virtio disks (vda, vdb)
+/// expose no SCSI style vendor or model, so they are matched by the driver
+/// that /sys/block/<disk>/device/driver points to.
+const DISK_DRIVERS: [(&str, &str); 1] = [("virtio_blk", "QEMU/KVM (virtio)")];
+
 /// True if a `flags` (x86) or `Features` (ARM) line in `/proc/cpuinfo` lists
 /// the `hypervisor` flag.
 pub fn has_hypervisor_flag(cpuinfo: &str) -> bool {
@@ -33,6 +38,16 @@ pub fn match_disk(text: &str) -> Option<&'static str> {
     DISK_MARKERS
         .iter()
         .find(|(marker, _)| lower.contains(marker))
+        .map(|(_, product)| *product)
+}
+
+/// Match the target of a `driver` symlink such as
+/// "../../../bus/virtio/drivers/virtio_blk" by its last path component.
+pub fn match_disk_driver(link: &str) -> Option<&'static str> {
+    let name = link.trim().trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    DISK_DRIVERS
+        .iter()
+        .find(|(driver, _)| *driver == name)
         .map(|(_, product)| *product)
 }
 
@@ -65,6 +80,24 @@ fn disk_strings() -> Vec<String> {
     disks
 }
 
+/// Block devices under /sys/block whose driver is a paravirtual disk driver.
+fn paravirtual_disks() -> Vec<(String, &'static str)> {
+    let Ok(entries) = fs::read_dir("/sys/block") else {
+        return Vec::new();
+    };
+    let mut disks: Vec<(String, &'static str)> = entries
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let link = fs::read_link(format!("/sys/block/{}/device/driver", name)).ok()?;
+            let product = match_disk_driver(&link.to_string_lossy())?;
+            Some((name, product))
+        })
+        .collect();
+    disks.sort();
+    disks
+}
+
 fn report_disk(wanted: &str) {
     let hits: Vec<String> = disk_strings()
         .into_iter()
@@ -78,6 +111,17 @@ fn report_disk(wanted: &str) {
     }
 }
 
+/// Report disks that use a paravirtual block driver such as virtio_blk.
+fn report_paravirtual_disks() {
+    let disks = paravirtual_disks();
+    if disks.is_empty() {
+        println!("[*] No paravirtual disk driver behind /sys/block devices");
+    }
+    for (name, product) in disks {
+        println!("[*] Disk \"{}\" uses a paravirtual driver that indicates {}", name, product);
+    }
+}
+
 pub fn detect_vbox_usage() {
     report_disk("VirtualBox");
 }
@@ -86,7 +130,8 @@ pub fn detect_vmware_usage() {
     report_disk("VMware");
 }
 
-/// Detect a hypervisor through the `hypervisor` CPU flag and `/sys/hypervisor/type`.
+/// Detect a hypervisor through the `hypervisor` CPU flag and `/sys/hypervisor/type`,
+/// and report paravirtual (virtio) disks.
 pub fn detect_hypervisor_based_on_cpuid() {
     let flag = fs::read_to_string("/proc/cpuinfo")
         .map(|c| has_hypervisor_flag(&c))
@@ -102,6 +147,7 @@ pub fn detect_hypervisor_based_on_cpuid() {
     if !flag && sys_type.is_none() {
         println!("[*] No hypervisor flag in /proc/cpuinfo or /sys/hypervisor");
     }
+    report_paravirtual_disks();
 }
 
 #[cfg(test)]
@@ -141,6 +187,12 @@ mod tests {
     }
 
     #[test]
+    fn matches_qemu_nvme_controller_model() {
+        assert_eq!(match_disk("QEMU NVMe Ctrl"), Some("QEMU"));
+        assert_eq!(match_disk(" QEMU NVMe Ctrl"), Some("QEMU"));
+    }
+
+    #[test]
     fn ignores_physical_disks() {
         assert_eq!(match_disk("ATA Samsung SSD 860"), None);
         assert_eq!(match_disk("NVMe WD Blue SN570"), None);
@@ -148,9 +200,35 @@ mod tests {
     }
 
     #[test]
+    fn matches_virtio_block_driver_links() {
+        let product = Some("QEMU/KVM (virtio)");
+        assert_eq!(match_disk_driver("../../../bus/virtio/drivers/virtio_blk"), product);
+        assert_eq!(match_disk_driver("../../../bus/virtio/drivers/virtio_blk/"), product);
+        assert_eq!(match_disk_driver("virtio_blk\n"), product);
+    }
+
+    #[test]
+    fn ignores_other_disk_drivers() {
+        assert_eq!(match_disk_driver("../../../bus/pci/drivers/nvme"), None);
+        assert_eq!(match_disk_driver("../../../bus/scsi/drivers/sd"), None);
+        assert_eq!(match_disk_driver("../../../bus/virtio/drivers/virtio_scsi"), None);
+        assert_eq!(match_disk_driver("../drivers/not_virtio_blk"), None);
+        assert_eq!(match_disk_driver(""), None);
+    }
+
+    #[test]
     fn markers_are_lowercase_and_labelled() {
         for (marker, product) in DISK_MARKERS.iter() {
             assert_eq!(*marker, marker.to_lowercase());
+            assert!(!product.is_empty());
+        }
+    }
+
+    #[test]
+    fn driver_table_is_lowercase_and_labelled() {
+        for (driver, product) in DISK_DRIVERS.iter() {
+            assert_eq!(*driver, driver.to_lowercase());
+            assert!(!driver.contains('/'), "{} must be a bare driver name", driver);
             assert!(!product.is_empty());
         }
     }
