@@ -21,6 +21,7 @@ mingw-w64
 | Guest tool processes and drivers | Yes | Yes | Processes only |
 | Hypervisor device nodes | Yes | Yes | No |
 | Guest tool registry keys | No | Yes | No |
+| Disk and network adapter names from the registry | No | Yes | No |
 | Container indicators | Yes | No | No |
 | Low CPU count and RAM size | Yes | Yes | Shared check, untested |
 | `/proc/cpuinfo` hypervisor flag and disk model strings | Yes | No | No |
@@ -36,11 +37,13 @@ The device node check looks for device files created by guest drivers. On Linux 
 
 The Windows registry check tests whether keys left by guest tools and virtual hardware exist under `HKLM`: the VirtualBox Guest Additions key, the `VBOX__` ACPI tables, the `VBoxGuest`, `VBoxMouse`, `VBoxService`, `VBoxSF` and `VBoxVideo` services, the VMware Tools key and the `vmci`, `vmmouse` and `vmhgfs` services, and the Hyper-V `Virtual Machine\Guest\Parameters` key. Host-side keys such as `Oracle\VirtualBox` and the `VBoxDrv` service are left out so a host is not flagged. A key that cannot be opened for any reason, including access denied, counts as absent. It has not been run on a real VM yet.
 
+The Windows disk and adapter check reads the device instance names under `HKLM\SYSTEM\CurrentControlSet\Enum\SCSI`, `IDE` and `NVME`, and the `DriverDesc` of each network adapter in the network device class. It matches them against VirtualBox, VMware, QEMU/KVM, virtio, Hyper-V, Xen and Parallels markers. Host-side adapters such as the VirtualBox Host-Only and VMware VMnet adapters are not matched, because they also exist on hosts, so a VirtualBox guest that uses the default Intel adapter is flagged by its disk only. The registry paths and name patterns have not been run on a real VM yet.
+
 The Linux container check tells containers apart from VMs, since a container shares the host kernel and the hypervisor checks do not see it. It looks for Docker, Kubernetes, Podman and LXC markers in the `/proc/1/cgroup` path, the `container=` variable in `/proc/1/environ` (readable as root only), the files `/.dockerenv`, `/run/.containerenv` and `/proc/sys/fs/binfmt_misc/WSLInterop`, and the output of `systemd-detect-virt --container` when systemd is installed. A container with a private cgroup namespace on cgroup v2 shows only `0::/` in the cgroup file, so it may match nothing there. Runtimes do not guarantee these signals, so a miss does not prove the process is outside a container. It has not been run in a real container yet.
 
 The resource check reports the logical CPU count and total RAM, and flags fewer than 2 CPUs or less than 3 GiB of RAM. The RAM limit sits below 4 GiB because a VM configured with 4 GB reports a little less. This is weak evidence on its own, since old laptops, containers and small cloud instances can also trip it.
 
-The Linux check reads the `hypervisor` flag from the `flags` (x86) or `Features` (ARM) line of `/proc/cpuinfo`, and `/sys/hypervisor/type` when it exists. It also reads the vendor and model of each disk under `/sys/block/*/device` and matches them against VirtualBox (`VBOX`), VMware, QEMU and Hyper-V (`Virtual Disk`) strings. The `hypervisor` flag also appears on WSL2 and in nested setups, and NVMe or virtio disks may not expose vendor and model files, so those guests may not match the disk check. It has not been run on a real VM yet.
+The Linux check reads the `hypervisor` flag from the `flags` (x86) or `Features` (ARM) line of `/proc/cpuinfo`, and `/sys/hypervisor/type` when it exists. It also reads the vendor and model of each disk under `/sys/block/*/device` and matches them against VirtualBox (`VBOX`), VMware, QEMU and Hyper-V (`Virtual Disk`) strings. Virtio block disks are recognised by their `virtio_blk` driver link and reported as QEMU/KVM (virtio), and a QEMU NVMe controller is matched by its model string. Other NVMe disks may not expose a `model` file, so they may not match the disk check. The `hypervisor` flag also appears on WSL2 and in nested setups. It has not been run on a real VM yet.
 
 The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and the VMM flag in `machdep.cpu.features`, and matches `hw.model` and the `IOPlatformExpertDevice` entry against markers for VMware, VirtualBox, Parallels, QEMU, Xen and Apple's Virtualization framework (`VirtualMac`, `Apple Virtual Machine` and the board ID `VMA2MACOSAP`). The short `xen` marker only matches as a whole word. macOS has no SMBIOS tables, so the DMI step reads the `IOPlatformExpertDevice` properties `board-id`, `model`, `manufacturer` and `product-name` and every `USB Vendor Name` from `IOUSBHostDevice`, and reports hypervisor names in them. It also notes an empty or `0` `IOPlatformSerialNumber`, a placeholder some hypervisors use; this is weak evidence because it is not tied to a named product. A USB device whose vendor string names a hypervisor can also appear on a host that has such software installed. It has not been run on a real Mac or Mac VM yet.
 
@@ -60,20 +63,22 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Linux container detection with `systemd-detect-virt` output and `/proc/1/cgroup`.
 - [x] More `/sys/class/dmi/id/` fields (chassis, BIOS version, product family and serial) and cloud platform markers.
 - [x] More `IOPlatformExpertDevice` fields (serial number, board-id) and USB vendor names on macOS.
+- [x] Detect virtio block disks by the `virtio_blk` driver and match the QEMU NVMe model string on Linux.
+- [x] Windows virtual disk and network adapter names from the registry.
 
 ### Next: macOS support
 - [ ] Test the macOS checks, including the I/O Kit fields, on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
-- [ ] Add macOS guest tool process names and a macOS device node check.
+- [ ] Add a macOS device node check. The VMware Tools process name `vmware-tools-daemon` is already covered.
 
 ### Next: Linux depth
 - [ ] Test the Linux checks on real VirtualBox, VMware, QEMU/KVM and Hyper-V guests and on bare metal.
 - [ ] Test the container check in Docker, Podman, LXC and Kubernetes containers, and on a host without systemd.
 - [ ] Check the new DMI fields and cloud markers on real EC2, GCE, DigitalOcean, OpenStack and Azure instances.
-- [ ] Cover NVMe and virtio disks, which do not expose vendor and model files the same way.
+- [ ] Check NVMe `model` files on real NVMe guests and cloud NVMe disks (EBS, Google Persistent Disk, Azure).
 
 ### Next: Windows depth
 - [ ] Test the registry key check on real VirtualBox, VMware and Hyper-V guests and on a host with each product installed.
-- [ ] Disk and adapter names (model strings and network adapter descriptions).
+- [ ] Test the disk and adapter name check on real guests and on hosts with each product installed.
 - [ ] Disk size and removable-drive filtering as a resource check.
 
 ### Later: scoring and output
