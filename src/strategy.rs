@@ -38,6 +38,11 @@ pub trait OSStrategy {
         crate::registry_keys::detect_registry_keys();
     }
 
+    /// Virtual disk and adapter names. Windows only; other OSes print a notice.
+    fn detect_windows_hardware(&self) {
+        crate::windows_hardware::detect_windows_hardware();
+    }
+
     /// Container indicators. Linux only; other OSes print a notice.
     fn detect_container(&self) {
         crate::container::detect_container();

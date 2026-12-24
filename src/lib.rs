@@ -6,6 +6,7 @@ pub mod mac;
 pub mod guest_tools;
 pub mod hypervisor_devices;
 pub mod registry_keys;
+pub mod windows_hardware;
 pub mod container;
 pub mod resources;
 pub mod cpuid_vendor;
@@ -98,6 +99,10 @@ impl OSContext {
 
     pub fn detect_registry_keys(&self) {
         self.strategy.detect_registry_keys();
+    }
+
+    pub fn detect_windows_hardware(&self) {
+        self.strategy.detect_windows_hardware();
     }
 
     pub fn detect_container(&self) {
