@@ -30,6 +30,9 @@ pub fn run_os_specific_operations() {
     println!("\n[-] Checking guest tool registry keys");
     context.detect_registry_keys();
 
+    println!("\n[-] Checking virtual disk and adapter names");
+    context.detect_windows_hardware();
+
     println!("\n[-] Checking container indicators");
     context.detect_container();
 
