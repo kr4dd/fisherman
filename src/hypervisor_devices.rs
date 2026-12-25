@@ -2,6 +2,7 @@
 //! Hypervisor device node detection: Linux device/sysfs paths and Windows
 //! device objects created by guest drivers.
 
+use crate::report::{CheckOutput, Strength};
 use std::path::Path;
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -73,20 +74,31 @@ fn table() -> &'static [(&'static str, &'static str)] {
     &[]
 }
 
-/// Look for hypervisor device nodes and report them.
-pub fn detect_hypervisor_devices() {
-    let findings = scan(table(), path_exists);
+/// Turn the device findings into a check output. A guest driver device node is strong evidence.
+pub fn build_output(findings: &[DeviceFinding]) -> CheckOutput {
+    let mut out = CheckOutput::new("Checking hypervisor device nodes");
     if findings.is_empty() {
-        println!("[*] No hypervisor device nodes found");
+        out.note("No hypervisor device nodes found");
     }
     for f in findings {
-        println!("[*] Device \"{}\" indicates {}", f.path, f.product);
+        out.vm(
+            "Device nodes",
+            Strength::Strong,
+            format!("Device \"{}\" indicates {}", f.path, f.product),
+        );
     }
+    out
+}
+
+/// Look for hypervisor device nodes.
+pub fn collect_hypervisor_devices() -> CheckOutput {
+    build_output(&scan(table(), path_exists))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
     use std::collections::HashSet;
 
     #[test]
@@ -128,5 +140,24 @@ mod tests {
             assert!(!product.is_empty());
             assert!(seen.insert(*path), "{} listed twice", path);
         }
+    }
+
+    #[test]
+    fn output_without_findings_has_a_note_and_no_findings() {
+        let out = build_output(&[]);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes, vec!["No hypervisor device nodes found".to_string()]);
+    }
+
+    #[test]
+    fn output_marks_each_device_as_a_strong_vm_finding() {
+        let found = scan(&LINUX_PATHS, |p| p == "/dev/vboxguest");
+        let out = build_output(&found);
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "Device nodes");
+        assert_eq!(out.findings[0].strength, Strength::Strong);
+        assert_eq!(out.findings[0].kind, Kind::Vm);
+        assert!(out.findings[0].detail.contains("/dev/vboxguest"));
+        assert!(out.notes.is_empty());
     }
 }
