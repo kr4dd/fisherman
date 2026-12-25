@@ -9,6 +9,7 @@ pub mod registry_keys;
 pub mod windows_hardware;
 pub mod container;
 pub mod resources;
+pub mod report;
 pub mod cpuid_vendor;
 pub mod windows;
 pub mod linux;
