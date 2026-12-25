@@ -2,6 +2,7 @@
 //! Low resource detection: sandboxes and analysis VMs are often given very
 //! few CPU cores, little RAM or a small disk. This is weak evidence on its own.
 
+use crate::report::{CheckOutput, Strength};
 use sysinfo::{Disks, System};
 
 /// Flag machines with fewer logical CPUs than this.
@@ -78,15 +79,35 @@ fn describe(f: &ResourceFinding) -> String {
     }
 }
 
+/// Build the check output for the given resources. Each low resource is a weak
+/// finding, since old laptops, containers and small cloud instances trip them too.
+pub fn build_output(cpus: usize, ram_bytes: u64, disks: &[DiskInfo]) -> CheckOutput {
+    let mut out = CheckOutput::new("Checking CPU count, RAM and disk size");
+    out.note(format!(
+        "Logical CPUs: {}, total RAM: {:.1} GiB",
+        cpus,
+        gib(ram_bytes)
+    ));
+    match largest_fixed_disk(disks) {
+        Some(bytes) => out.note(format!("Largest fixed disk: {:.1} GiB", gib(bytes))),
+        None => out.note("No fixed disk size available"),
+    }
+
+    let findings = evaluate(cpus, ram_bytes, disks);
+    if findings.is_empty() {
+        out.note("CPU count, RAM and disk size are above the low-resource thresholds");
+    }
+    for f in &findings {
+        out.vm("Low resources", Strength::Weak, describe(f));
+    }
+    out
+}
+
 /// Read the CPU count, total RAM and disk sizes and report anything below the thresholds.
-pub fn detect_low_resources() {
+pub fn collect_low_resources() -> CheckOutput {
     let mut sys = System::new();
     sys.refresh_cpu_all();
     sys.refresh_memory();
-
-    let cpus = sys.cpus().len();
-    let ram = sys.total_memory();
-    println!("[*] Logical CPUs: {}, total RAM: {:.1} GiB", cpus, gib(ram));
 
     let disks: Vec<DiskInfo> = Disks::new_with_refreshed_list()
         .iter()
@@ -96,23 +117,13 @@ pub fn detect_low_resources() {
         })
         .collect();
 
-    match largest_fixed_disk(&disks) {
-        Some(bytes) => println!("[*] Largest fixed disk: {:.1} GiB", gib(bytes)),
-        None => println!("[*] No fixed disk size available"),
-    }
-
-    let findings = evaluate(cpus, ram, &disks);
-    if findings.is_empty() {
-        println!("[*] CPU count, RAM and disk size are above the low-resource thresholds");
-    }
-    for f in &findings {
-        println!("[*] {}", describe(f));
-    }
+    build_output(sys.cpus().len(), sys.total_memory(), &disks)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
 
     const GIB: u64 = 1024 * 1024 * 1024;
 
@@ -254,5 +265,31 @@ mod tests {
         assert!(MIN_CPUS >= 2);
         assert!(MIN_RAM_BYTES >= 2 * GIB && MIN_RAM_BYTES < 4 * GIB);
         assert!(MIN_DISK_BYTES >= 20 * GIB);
+    }
+
+    #[test]
+    fn output_reports_each_low_resource_as_a_weak_vm_finding() {
+        let out = build_output(1, GIB, &[disk(60, false)]);
+        assert_eq!(out.findings.len(), 3);
+        assert!(out
+            .findings
+            .iter()
+            .all(|f| f.strength == Strength::Weak && f.kind == Kind::Vm));
+        assert!(out.findings.iter().all(|f| f.technique == "Low resources"));
+    }
+
+    #[test]
+    fn output_for_a_typical_desktop_has_only_notes() {
+        let out = build_output(8, 16 * GIB, &big_disk());
+        assert!(out.findings.is_empty());
+        assert!(out.notes.iter().any(|n| n.contains("above the low-resource")));
+        assert!(out.notes.iter().any(|n| n.contains("Largest fixed disk: 500.0 GiB")));
+    }
+
+    #[test]
+    fn output_without_disk_data_says_so() {
+        let out = build_output(8, 16 * GIB, &[]);
+        assert!(out.findings.is_empty());
+        assert!(out.notes.iter().any(|n| n.contains("No fixed disk size available")));
     }
 }

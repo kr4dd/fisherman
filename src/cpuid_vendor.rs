@@ -2,6 +2,11 @@
 //! Hypervisor vendor ID from CPUID leaf 0x40000000. The table and the byte
 //! matching are plain functions so they can be unit tested on any architecture.
 
+use crate::report::{CheckOutput, Strength};
+
+/// Technique name shared by every check that reads the CPUID hypervisor data.
+pub const TECHNIQUE: &str = "CPUID hypervisor";
+
 /// Known 12-byte hypervisor IDs (EBX, ECX, EDX of leaf 0x40000000) and the
 /// product they indicate. QEMU with Hyper-V enlightenments reports
 /// "Microsoft Hv", so that ID does not prove the host is Hyper-V.
@@ -80,17 +85,39 @@ pub fn probe() -> Probe {
     Probe::NotSupported
 }
 
-/// Print the vendor line when a hypervisor announces itself. Prints nothing
+/// Add the vendor finding when the probe shows a hypervisor, and nothing
 /// otherwise, so platform checks that report their own flags stay unchanged.
-pub fn report_vendor_if_present() {
-    if let Probe::Vendor(id) = probe() {
-        println!("[*] {}", describe(&id));
+/// The vendor ID is strong evidence.
+pub fn add_vendor(out: &mut CheckOutput, probe: &Probe) {
+    if let Probe::Vendor(id) = probe {
+        out.vm(TECHNIQUE, Strength::Strong, describe(id));
+    }
+}
+
+/// Run the probe and add the vendor finding if a hypervisor announces itself.
+pub fn add_vendor_if_present(out: &mut CheckOutput) {
+    add_vendor(out, &probe());
+}
+
+/// Describe every probe outcome: a note when nothing is found, and the vendor
+/// finding plus a note about the hypervisor bit when one is.
+pub fn add_probe_result(out: &mut CheckOutput, probe: &Probe) {
+    match probe {
+        Probe::NotSupported => {
+            out.note("CPUID hypervisor check not supported on this architecture")
+        }
+        Probe::NoHypervisorBit => out.note("Hypervisor bit (CPUID.1:ECX[31]) not set"),
+        Probe::Vendor(_) => {
+            out.note("Hypervisor bit (CPUID.1:ECX[31]) set");
+            add_vendor(out, probe);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
     use std::collections::HashSet;
 
     #[test]
@@ -149,5 +176,53 @@ mod tests {
             assert!(!product.is_empty());
             assert!(seen.insert(**id), "{:?} listed twice", id);
         }
+    }
+
+    #[test]
+    fn add_vendor_adds_a_strong_finding_for_a_vendor_id() {
+        let mut out = CheckOutput::new("test");
+        add_vendor(&mut out, &Probe::Vendor(*b"VMwareVMware"));
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, TECHNIQUE);
+        assert_eq!(out.findings[0].strength, Strength::Strong);
+        assert_eq!(out.findings[0].kind, Kind::Vm);
+        assert_eq!(out.findings[0].detail, "Match hypervisor vendor VMware");
+        assert!(out.notes.is_empty());
+    }
+
+    #[test]
+    fn add_vendor_stays_silent_without_a_vendor_id() {
+        let mut out = CheckOutput::new("test");
+        add_vendor(&mut out, &Probe::NoHypervisorBit);
+        add_vendor(&mut out, &Probe::NotSupported);
+        assert!(out.findings.is_empty());
+        assert!(out.notes.is_empty());
+    }
+
+    #[test]
+    fn probe_result_notes_when_nothing_is_found() {
+        let mut out = CheckOutput::new("test");
+        add_probe_result(&mut out, &Probe::NoHypervisorBit);
+        add_probe_result(&mut out, &Probe::NotSupported);
+        assert!(out.findings.is_empty());
+        assert_eq!(
+            out.notes,
+            vec![
+                "Hypervisor bit (CPUID.1:ECX[31]) not set".to_string(),
+                "CPUID hypervisor check not supported on this architecture".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn probe_result_reports_the_bit_and_the_vendor() {
+        let mut out = CheckOutput::new("test");
+        add_probe_result(&mut out, &Probe::Vendor(*b"KVMKVMKVM\0\0\0"));
+        assert_eq!(
+            out.notes,
+            vec!["Hypervisor bit (CPUID.1:ECX[31]) set".to_string()]
+        );
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].detail, "Match hypervisor vendor KVM");
     }
 }

@@ -7,6 +7,10 @@
 //! the `container=` variable that runtimes set for PID 1, marker files, and
 //! the output of `systemd-detect-virt --container`.
 
+use crate::report::CheckOutput;
+
+const TITLE: &str = "Checking container indicators";
+
 /// Marker files: (path, product).
 pub const FILE_MARKERS: [(&str, &str); 3] = [
     ("/.dockerenv", "Docker"),
@@ -105,9 +109,28 @@ pub fn scan(inputs: &Inputs) -> Vec<ContainerFinding> {
     findings
 }
 
-/// Read the container signals from the system and report them.
+/// Turn the findings into a check output. Container indicators are reported
+/// as container findings, which do not count towards the VM verdict.
+pub fn build_output(findings: &[ContainerFinding]) -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
+    if findings.is_empty() {
+        out.note("No container indicators found");
+    }
+    for f in findings {
+        out.container(
+            "Container",
+            format!(
+                "Container indicator {} indicates {} (container, not a VM)",
+                f.source, f.product
+            ),
+        );
+    }
+    out
+}
+
+/// Read the container signals from the system.
 #[cfg(target_os = "linux")]
-pub fn detect_container() {
+pub fn collect_container() -> CheckOutput {
     use std::path::Path;
     use std::process::Command;
 
@@ -129,27 +152,21 @@ pub fn detect_container() {
             .map(|out| String::from_utf8_lossy(&out.stdout).into_owned()),
     };
 
-    let findings = scan(&inputs);
-    if findings.is_empty() {
-        println!("[*] No container indicators found");
-    }
-    for f in findings {
-        println!(
-            "[*] Container indicator {} indicates {} (container, not a VM)",
-            f.source, f.product
-        );
-    }
+    build_output(&scan(&inputs))
 }
 
 /// Container detection is only implemented for Linux.
 #[cfg(not(target_os = "linux"))]
-pub fn detect_container() {
-    println!("[*] Container detection not supported on this OS");
+pub fn collect_container() -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
+    out.note("Container detection not supported on this OS");
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
 
     #[test]
     fn cgroup_v1_docker_and_lxc() {
@@ -225,5 +242,28 @@ mod tests {
         };
         let products: Vec<String> = scan(&inputs).into_iter().map(|f| f.product).collect();
         assert_eq!(products, vec!["Podman", "WSL"]);
+    }
+
+    #[test]
+    fn output_without_findings_has_a_note_and_no_findings() {
+        let out = build_output(&[]);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes, vec!["No container indicators found".to_string()]);
+    }
+
+    #[test]
+    fn output_reports_container_findings_that_are_not_vm_findings() {
+        let inputs = Inputs {
+            present_files: vec!["/.dockerenv"],
+            ..Inputs::default()
+        };
+        let out = build_output(&scan(&inputs));
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "Container");
+        assert_eq!(out.findings[0].kind, Kind::Container);
+        assert_eq!(
+            out.findings[0].detail,
+            "Container indicator /.dockerenv indicates Docker (container, not a VM)"
+        );
     }
 }

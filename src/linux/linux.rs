@@ -2,7 +2,11 @@
 //! Linux VM detection from `/proc` and `/sys`. File contents are parsed by
 //! small pure functions so they can be unit tested on any OS.
 
+use crate::report::{CheckOutput, Strength};
 use std::fs;
+
+/// Technique name of the disk vendor, model and driver checks.
+const DISK_TECHNIQUE: &str = "Disk model";
 
 /// Lowercase substrings of virtual disk vendor/model strings, with the product
 /// they indicate (for example "VBOX HARDDISK" or "VMware Virtual disk").
@@ -98,61 +102,100 @@ fn paravirtual_disks() -> Vec<(String, &'static str)> {
     disks
 }
 
-fn report_disk(wanted: &str) {
-    let hits: Vec<String> = disk_strings()
-        .into_iter()
+/// Report the disks whose vendor or model string names `wanted`. A disk model
+/// is medium evidence: a virtual disk is easy to rename.
+pub fn build_disk_output(title: &'static str, wanted: &str, disks: &[String]) -> CheckOutput {
+    let mut out = CheckOutput::new(title);
+    let hits: Vec<&String> = disks
+        .iter()
         .filter(|d| match_disk(d) == Some(wanted))
         .collect();
     if hits.is_empty() {
-        println!("[*] No {} marker in disk vendor or model strings", wanted);
+        out.note(format!(
+            "No {} marker in disk vendor or model strings",
+            wanted
+        ));
     }
     for d in hits {
-        println!("[*] Disk \"{}\" indicates {}", d.trim(), wanted);
+        out.vm(
+            DISK_TECHNIQUE,
+            Strength::Medium,
+            format!("Disk \"{}\" indicates {}", d.trim(), wanted),
+        );
     }
+    out
 }
 
-/// Report disks that use a paravirtual block driver such as virtio_blk.
-fn report_paravirtual_disks() {
-    let disks = paravirtual_disks();
-    if disks.is_empty() {
-        println!("[*] No paravirtual disk driver behind /sys/block devices");
+/// Report the CPU hypervisor flag, `/sys/hypervisor/type` and the paravirtual
+/// disks. The flag and the sysfs type are strong evidence.
+pub fn build_hypervisor_output(
+    flag: bool,
+    sys_type: Option<&str>,
+    paravirtual: &[(String, &'static str)],
+) -> CheckOutput {
+    let mut out = CheckOutput::new("Checking hypervisor based on CPUID");
+
+    if flag {
+        out.vm(
+            crate::cpuid_vendor::TECHNIQUE,
+            Strength::Strong,
+            "/proc/cpuinfo lists the hypervisor flag: running under a hypervisor",
+        );
     }
-    for (name, product) in disks {
-        println!("[*] Disk \"{}\" uses a paravirtual driver that indicates {}", name, product);
+    if let Some(t) = sys_type {
+        out.vm(
+            crate::cpuid_vendor::TECHNIQUE,
+            Strength::Strong,
+            format!("/sys/hypervisor/type reports \"{}\"", t),
+        );
     }
+    if !flag && sys_type.is_none() {
+        out.note("No hypervisor flag in /proc/cpuinfo or /sys/hypervisor");
+    }
+
+    if paravirtual.is_empty() {
+        out.note("No paravirtual disk driver behind /sys/block devices");
+    }
+    for (name, product) in paravirtual {
+        out.vm(
+            DISK_TECHNIQUE,
+            Strength::Medium,
+            format!(
+                "Disk \"{}\" uses a paravirtual driver that indicates {}",
+                name, product
+            ),
+        );
+    }
+    out
 }
 
-pub fn detect_vbox_usage() {
-    report_disk("VirtualBox");
+pub fn detect_vbox_usage() -> CheckOutput {
+    build_disk_output(
+        "Checking VirtualBox disk strings",
+        "VirtualBox",
+        &disk_strings(),
+    )
 }
 
-pub fn detect_vmware_usage() {
-    report_disk("VMware");
+pub fn detect_vmware_usage() -> CheckOutput {
+    build_disk_output("Checking VMware disk strings", "VMware", &disk_strings())
 }
 
 /// Detect a hypervisor through the `hypervisor` CPU flag and `/sys/hypervisor/type`,
 /// and report paravirtual (virtio) disks.
-pub fn detect_hypervisor_based_on_cpuid() {
+pub fn detect_hypervisor_based_on_cpuid() -> CheckOutput {
     let flag = fs::read_to_string("/proc/cpuinfo")
         .map(|c| has_hypervisor_flag(&c))
         .unwrap_or(false);
     let sys_type = read_trimmed("/sys/hypervisor/type").filter(|t| !t.is_empty());
 
-    if flag {
-        println!("[*] /proc/cpuinfo lists the hypervisor flag: running under a hypervisor");
-    }
-    if let Some(t) = &sys_type {
-        println!("[*] /sys/hypervisor/type reports \"{}\"", t);
-    }
-    if !flag && sys_type.is_none() {
-        println!("[*] No hypervisor flag in /proc/cpuinfo or /sys/hypervisor");
-    }
-    report_paravirtual_disks();
+    build_hypervisor_output(flag, sys_type.as_deref(), &paravirtual_disks())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
 
     #[test]
     fn finds_hypervisor_flag_on_x86() {
@@ -231,5 +274,73 @@ mod tests {
             assert!(!driver.contains('/'), "{} must be a bare driver name", driver);
             assert!(!product.is_empty());
         }
+    }
+
+    fn disks(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn disk_output_reports_only_the_wanted_product_as_medium() {
+        let list = disks(&["ATA VBOX HARDDISK", "QEMU QEMU HARDDISK"]);
+        let out = build_disk_output("t", "VirtualBox", &list);
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "Disk model");
+        assert_eq!(out.findings[0].strength, Strength::Medium);
+        assert_eq!(out.findings[0].kind, Kind::Vm);
+        assert_eq!(
+            out.findings[0].detail,
+            "Disk \"ATA VBOX HARDDISK\" indicates VirtualBox"
+        );
+        assert!(out.notes.is_empty());
+    }
+
+    #[test]
+    fn disk_output_without_a_match_has_a_note() {
+        let out = build_disk_output("t", "VMware", &disks(&["ATA Samsung SSD 860"]));
+        assert!(out.findings.is_empty());
+        assert_eq!(
+            out.notes,
+            vec!["No VMware marker in disk vendor or model strings".to_string()]
+        );
+    }
+
+    #[test]
+    fn hypervisor_output_reports_the_flag_and_sysfs_type_as_strong() {
+        let out = build_hypervisor_output(true, Some("xen"), &[]);
+        assert_eq!(out.findings.len(), 2);
+        assert!(out
+            .findings
+            .iter()
+            .all(|f| f.technique == "CPUID hypervisor" && f.strength == Strength::Strong));
+        assert_eq!(
+            out.findings[1].detail,
+            "/sys/hypervisor/type reports \"xen\""
+        );
+        assert_eq!(
+            out.notes,
+            vec!["No paravirtual disk driver behind /sys/block devices".to_string()]
+        );
+    }
+
+    #[test]
+    fn hypervisor_output_on_bare_metal_has_only_notes() {
+        let out = build_hypervisor_output(false, None, &[]);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes.len(), 2);
+        assert!(out.notes[0].contains("No hypervisor flag"));
+    }
+
+    #[test]
+    fn hypervisor_output_reports_paravirtual_disks_as_medium_disk_findings() {
+        let paravirtual = vec![("vda".to_string(), "QEMU/KVM (virtio)")];
+        let out = build_hypervisor_output(false, None, &paravirtual);
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "Disk model");
+        assert_eq!(out.findings[0].strength, Strength::Medium);
+        assert_eq!(
+            out.findings[0].detail,
+            "Disk \"vda\" uses a paravirtual driver that indicates QEMU/KVM (virtio)"
+        );
     }
 }

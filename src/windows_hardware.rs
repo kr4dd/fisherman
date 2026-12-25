@@ -7,6 +7,10 @@
 //! "VirtualBox Host-Only Ethernet Adapter" or "VMware Virtual Ethernet Adapter"
 //! are left out because they exist on hosts too.
 
+use crate::report::{CheckOutput, Strength};
+
+const TITLE: &str = "Checking virtual disk and adapter names";
+
 /// Lowercase patterns matched against normalised disk names: (pattern, product).
 pub const DISK_PATTERNS: [(&str, &str); 7] = [
     ("vbox", "VirtualBox"),
@@ -58,8 +62,30 @@ pub fn scan_adapters(descriptions: &[String]) -> Vec<HardwareFinding> {
     scan(descriptions, &ADAPTER_PATTERNS)
 }
 
+fn add_findings(out: &mut CheckOutput, kind: &str, findings: &[HardwareFinding]) {
+    if findings.is_empty() {
+        out.note(format!("No virtual {} names found", kind));
+    }
+    for f in findings {
+        out.vm(
+            "Windows hardware",
+            Strength::Strong,
+            format!("Virtual {} {} indicates {}", kind, f.name, f.product),
+        );
+    }
+}
+
+/// Turn the disk and adapter findings into a check output. A virtual device
+/// name is strong evidence.
+pub fn build_output(disks: &[HardwareFinding], adapters: &[HardwareFinding]) -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
+    add_findings(&mut out, "disk", disks);
+    add_findings(&mut out, "network adapter", adapters);
+    out
+}
+
 #[cfg(target_os = "windows")]
-pub fn detect_windows_hardware() {
+pub fn collect_windows_hardware() -> CheckOutput {
     use winreg::enums::HKEY_LOCAL_MACHINE;
     use winreg::RegKey;
 
@@ -85,28 +111,20 @@ pub fn detect_windows_hardware() {
         }
     }
 
-    report("disk", scan_disks(&disk_names));
-    report("network adapter", scan_adapters(&adapter_names));
-}
-
-#[cfg(target_os = "windows")]
-fn report(kind: &str, findings: Vec<HardwareFinding>) {
-    if findings.is_empty() {
-        println!("[*] No virtual {} names found", kind);
-    }
-    for f in findings {
-        println!("[*] Virtual {} {} indicates {}", kind, f.name, f.product);
-    }
+    build_output(&scan_disks(&disk_names), &scan_adapters(&adapter_names))
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn detect_windows_hardware() {
-    println!("[*] Windows disk and adapter detection not supported on this OS");
+pub fn collect_windows_hardware() -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
+    out.note("Windows disk and adapter detection not supported on this OS");
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
 
     fn v(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| s.to_string()).collect()
@@ -152,5 +170,48 @@ mod tests {
             "VMware Virtual Ethernet Adapter for VMnet8",
         ]));
         assert!(f.is_empty());
+    }
+
+    #[test]
+    fn output_without_findings_has_a_note_for_each_kind() {
+        let out = build_output(&[], &[]);
+        assert!(out.findings.is_empty());
+        assert_eq!(
+            out.notes,
+            vec![
+                "No virtual disk names found".to_string(),
+                "No virtual network adapter names found".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn output_marks_disks_and_adapters_as_strong_findings() {
+        let disks = scan_disks(&v(&["Disk&Ven_VBOX&Prod_HARDDISK"]));
+        let adapters = scan_adapters(&v(&["vmxnet3 Ethernet Adapter"]));
+        let out = build_output(&disks, &adapters);
+        assert_eq!(out.findings.len(), 2);
+        assert!(out.notes.is_empty());
+        assert!(out.findings.iter().all(|f| {
+            f.technique == "Windows hardware"
+                && f.strength == Strength::Strong
+                && f.kind == Kind::Vm
+        }));
+        assert_eq!(
+            out.findings[0].detail,
+            "Virtual disk Disk&Ven_VBOX&Prod_HARDDISK indicates VirtualBox"
+        );
+        assert_eq!(
+            out.findings[1].detail,
+            "Virtual network adapter vmxnet3 Ethernet Adapter indicates VMware"
+        );
+    }
+
+    #[test]
+    fn a_clean_disk_list_still_reports_adapter_hits() {
+        let adapters = scan_adapters(&v(&["Red Hat VirtIO Ethernet Adapter"]));
+        let out = build_output(&[], &adapters);
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.notes, vec!["No virtual disk names found".to_string()]);
     }
 }

@@ -2,7 +2,16 @@
 //! macOS VM detection using `sysctl` and `ioreg`. The command output is parsed
 //! by small pure functions so they can be unit tested on any OS.
 
+use crate::report::{CheckOutput, Strength};
 use std::process::Command;
+
+/// Technique name of the hardware model and I/O Kit platform checks. It is the
+/// same as the firmware check on the other OSes, so one piece of evidence is
+/// not counted twice.
+const DMI_TECHNIQUE: &str = "DMI";
+
+/// Field name used for USB vendor names in the platform check.
+const USB_FIELD: &str = "USB Vendor Name";
 
 /// Lowercase markers found in the hardware model and I/O Kit platform device
 /// of macOS guests: (marker, product, whole_word). Short markers must match a
@@ -120,11 +129,11 @@ pub fn scan_platform(output: &str) -> Vec<PropertyFinding> {
 /// Check every `USB Vendor Name` in `IOUSBHostDevice` output for markers.
 pub fn scan_usb_vendors(output: &str) -> Vec<PropertyFinding> {
     let mut findings: Vec<PropertyFinding> = Vec::new();
-    for value in parse_properties(output, "USB Vendor Name") {
+    for value in parse_properties(output, USB_FIELD) {
         if let Some(product) = match_marker(&value) {
             if !findings.iter().any(|f| f.value == value) {
                 findings.push(PropertyFinding {
-                    field: "USB Vendor Name".to_string(),
+                    field: USB_FIELD.to_string(),
                     value,
                     product,
                 });
@@ -149,73 +158,139 @@ fn product_from_system() -> Option<&'static str> {
     run("ioreg", &["-rd1", "-c", "IOPlatformExpertDevice"]).and_then(|o| match_marker(&o))
 }
 
-fn report_product(wanted: &str) {
-    match product_from_system() {
-        Some(product) if product == wanted => {
-            println!("[*] Hardware model or I/O Kit platform device indicates {}", product)
+/// Report the hardware model result for `wanted`. A model or platform device
+/// that names a hypervisor is strong evidence.
+pub fn build_product_output(
+    title: &'static str,
+    wanted: &str,
+    product: Option<&str>,
+) -> CheckOutput {
+    let mut out = CheckOutput::new(title);
+    match product {
+        Some(found) if found == wanted => {
+            out.vm(
+                DMI_TECHNIQUE,
+                Strength::Strong,
+                format!(
+                    "Hardware model or I/O Kit platform device indicates {}",
+                    found
+                ),
+            );
         }
-        _ => println!("[*] No {} marker in the hardware model or I/O Kit platform device", wanted),
+        _ => {
+            out.note(format!(
+                "No {} marker in the hardware model or I/O Kit platform device",
+                wanted
+            ));
+        }
     }
+    out
 }
 
-pub fn detect_vbox_usage() {
-    report_product("VirtualBox");
-}
-
-pub fn detect_vmware_usage() {
-    report_product("VMware");
-}
-
-/// Detect a hypervisor through `kern.hv_vmm_present` and the CPU VMM flag.
-pub fn detect_hypervisor_based_on_cpuid() {
-    let present = run("sysctl", &["-n", "kern.hv_vmm_present"]).and_then(|o| parse_flag(&o));
-    let vmm_flag = run("sysctl", &["-n", "machdep.cpu.features"]).map(|f| has_vmm_feature(&f));
+/// Report `kern.hv_vmm_present` and the CPU VMM flag, both strong evidence.
+pub fn build_hypervisor_output(present: Option<bool>, vmm_flag: Option<bool>) -> CheckOutput {
+    let mut out = CheckOutput::new("Checking hypervisor based on CPUID");
 
     if present == Some(true) {
-        println!("[*] kern.hv_vmm_present is 1: running under a hypervisor");
+        out.vm(
+            crate::cpuid_vendor::TECHNIQUE,
+            Strength::Strong,
+            "kern.hv_vmm_present is 1: running under a hypervisor",
+        );
     }
     if vmm_flag == Some(true) {
-        println!("[*] CPU features list the VMM flag: running under a hypervisor");
+        out.vm(
+            crate::cpuid_vendor::TECHNIQUE,
+            Strength::Strong,
+            "CPU features list the VMM flag: running under a hypervisor",
+        );
     }
     if present != Some(true) && vmm_flag != Some(true) {
-        println!("[*] No hypervisor flag from sysctl");
+        out.note("No hypervisor flag from sysctl");
     }
+    out
 }
 
-/// Report hypervisor markers in the `IOPlatformExpertDevice` fields and USB vendor names.
-pub fn detect_platform_fields() {
-    let platform = run("ioreg", &["-rd1", "-c", "IOPlatformExpertDevice"]);
-    let usb = run("ioreg", &["-rd1", "-c", "IOUSBHostDevice"]);
+/// Report hypervisor markers in the `IOPlatformExpertDevice` fields and USB
+/// vendor names. Platform fields are strong evidence. USB vendor names and a
+/// placeholder serial number are weak, since a host with hypervisor software
+/// installed can show them too.
+pub fn build_platform_output(platform: Option<&str>, usb: Option<&str>) -> CheckOutput {
+    let mut out = CheckOutput::new("Checking DMI/SMBIOS firmware strings");
 
     if platform.is_none() && usb.is_none() {
-        println!("[*] I/O Kit information not available");
-        return;
+        out.note("I/O Kit information not available");
+        return out;
     }
 
     let platform = platform.unwrap_or_default();
     let usb = usb.unwrap_or_default();
 
-    let mut findings = scan_platform(&platform);
-    findings.extend(scan_usb_vendors(&usb));
-    let placeholder = has_placeholder_serial(&platform);
+    let mut findings = scan_platform(platform);
+    findings.extend(scan_usb_vendors(usb));
+    let placeholder = has_placeholder_serial(platform);
 
     if findings.is_empty() && !placeholder {
-        println!("[*] No VM markers in I/O Kit platform fields or USB vendor names");
+        out.note("No VM markers in I/O Kit platform fields or USB vendor names");
     }
     for f in findings {
-        println!(
-            "[*] I/O Kit {} = \"{}\" indicates {}",
-            f.field, f.value, f.product
+        let strength = if f.field == USB_FIELD {
+            Strength::Weak
+        } else {
+            Strength::Strong
+        };
+        out.vm(
+            DMI_TECHNIQUE,
+            strength,
+            format!("I/O Kit {} = \"{}\" indicates {}", f.field, f.value, f.product),
         );
     }
     if placeholder {
-        println!("[*] IOPlatformSerialNumber is empty or \"0\", a placeholder some hypervisors use");
+        out.vm(
+            "Placeholder serial",
+            Strength::Weak,
+            "IOPlatformSerialNumber is empty or \"0\", a placeholder some hypervisors use",
+        );
     }
+    out
+}
+
+pub fn detect_vbox_usage() -> CheckOutput {
+    build_product_output(
+        "Checking VirtualBox hardware model",
+        "VirtualBox",
+        product_from_system(),
+    )
+}
+
+pub fn detect_vmware_usage() -> CheckOutput {
+    build_product_output(
+        "Checking VMware hardware model",
+        "VMware",
+        product_from_system(),
+    )
+}
+
+/// Detect a hypervisor through `kern.hv_vmm_present` and the CPU VMM flag.
+pub fn detect_hypervisor_based_on_cpuid() -> CheckOutput {
+    let present = run("sysctl", &["-n", "kern.hv_vmm_present"]).and_then(|o| parse_flag(&o));
+    let vmm_flag = run("sysctl", &["-n", "machdep.cpu.features"]).map(|f| has_vmm_feature(&f));
+
+    build_hypervisor_output(present, vmm_flag)
+}
+
+/// Report hypervisor markers in the `IOPlatformExpertDevice` fields and USB vendor names.
+pub fn detect_platform_fields() -> CheckOutput {
+    let platform = run("ioreg", &["-rd1", "-c", "IOPlatformExpertDevice"]);
+    let usb = run("ioreg", &["-rd1", "-c", "IOUSBHostDevice"]);
+
+    build_platform_output(platform.as_deref(), usb.as_deref())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
 
     const REAL_MAC: &str = r#"
     "IOPlatformSerialNumber" = "C07T40BYG1J2"
@@ -343,5 +418,91 @@ mod tests {
         let products: Vec<&str> = findings.iter().map(|f| f.product).collect();
         assert_eq!(products, vec!["VirtualBox", "VMware"]);
         assert!(scan_usb_vendors("\"USB Vendor Name\" = \"Apple, Inc.\"").is_empty());
+    }
+
+    #[test]
+    fn product_output_reports_only_the_wanted_product() {
+        let hit = build_product_output("t", "VirtualBox", Some("VirtualBox"));
+        assert_eq!(hit.findings.len(), 1);
+        assert_eq!(hit.findings[0].technique, "DMI");
+        assert_eq!(hit.findings[0].strength, Strength::Strong);
+        assert_eq!(hit.findings[0].kind, Kind::Vm);
+        assert!(hit.notes.is_empty());
+
+        let other = build_product_output("t", "VirtualBox", Some("VMware"));
+        assert!(other.findings.is_empty());
+        assert_eq!(
+            other.notes,
+            vec!["No VirtualBox marker in the hardware model or I/O Kit platform device"
+                .to_string()]
+        );
+
+        let none = build_product_output("t", "VMware", None);
+        assert!(none.findings.is_empty());
+        assert_eq!(none.notes.len(), 1);
+    }
+
+    #[test]
+    fn hypervisor_output_reports_each_sysctl_signal_as_strong() {
+        let both = build_hypervisor_output(Some(true), Some(true));
+        assert_eq!(both.findings.len(), 2);
+        assert!(both
+            .findings
+            .iter()
+            .all(|f| f.technique == "CPUID hypervisor" && f.strength == Strength::Strong));
+        assert!(both.notes.is_empty());
+
+        let only_flag = build_hypervisor_output(Some(false), Some(true));
+        assert_eq!(only_flag.findings.len(), 1);
+        assert_eq!(
+            only_flag.findings[0].detail,
+            "CPU features list the VMM flag: running under a hypervisor"
+        );
+    }
+
+    #[test]
+    fn hypervisor_output_without_signals_has_a_note() {
+        let out = build_hypervisor_output(Some(false), None);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes, vec!["No hypervisor flag from sysctl".to_string()]);
+    }
+
+    #[test]
+    fn platform_output_without_ioreg_data_says_not_available() {
+        let out = build_platform_output(None, None);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes, vec!["I/O Kit information not available".to_string()]);
+    }
+
+    #[test]
+    fn platform_output_for_a_real_mac_has_only_a_note() {
+        let out = build_platform_output(Some(REAL_MAC), Some(""));
+        assert!(out.findings.is_empty());
+        assert_eq!(
+            out.notes,
+            vec!["No VM markers in I/O Kit platform fields or USB vendor names".to_string()]
+        );
+    }
+
+    #[test]
+    fn platform_output_marks_fields_strong_and_the_placeholder_serial_weak() {
+        let out = build_platform_output(Some(VBOX_GUEST), None);
+        assert_eq!(out.findings.len(), 3);
+        assert!(out.notes.is_empty());
+        assert_eq!(out.findings[0].technique, "DMI");
+        assert_eq!(out.findings[0].strength, Strength::Strong);
+        assert_eq!(out.findings[1].strength, Strength::Strong);
+        assert_eq!(out.findings[2].technique, "Placeholder serial");
+        assert_eq!(out.findings[2].strength, Strength::Weak);
+    }
+
+    #[test]
+    fn platform_output_marks_usb_vendor_names_weak() {
+        let usb = "\"USB Vendor Name\" = \"VirtualBox\"";
+        let out = build_platform_output(Some(REAL_MAC), Some(usb));
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "DMI");
+        assert_eq!(out.findings[0].strength, Strength::Weak);
+        assert!(out.findings[0].detail.contains("USB Vendor Name"));
     }
 }

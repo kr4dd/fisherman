@@ -7,6 +7,10 @@
 //! several thousand. We measure it with serialized RDTSC reads, subtract the
 //! cost of the RDTSC pair itself, and compare the median to a threshold.
 
+use crate::report::{CheckOutput, Strength};
+
+const TITLE: &str = "Checking CPUID timing (VM exit latency)";
+
 /// Number of samples taken per measurement.
 pub const SAMPLES: usize = 1000;
 
@@ -15,6 +19,7 @@ pub const SAMPLES: usize = 1000;
 pub const THRESHOLD_TICKS: u64 = 500;
 
 /// Median of a slice. Returns 0 for an empty slice.
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 fn median(values: &mut [u64]) -> u64 {
     if values.is_empty() {
         return 0;
@@ -56,26 +61,80 @@ pub fn measure_cpuid_ticks() -> u64 {
     median(&mut cpuid_cost).saturating_sub(median(&mut overhead))
 }
 
-/// Detect a hypervisor by measuring CPUID latency.
-#[cfg(target_arch = "x86_64")]
-pub fn detect_cpuid_timing() {
-    let ticks = measure_cpuid_ticks();
-
+/// Turn a measured median into a check output. A slow CPUID is medium
+/// evidence: it depends on the CPU and the host load.
+pub fn build_output(ticks: u64) -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
     if ticks > THRESHOLD_TICKS {
-        println!(
-            "[*] CPUID timing suspicious: median {} ticks (threshold {})",
-            ticks, THRESHOLD_TICKS
+        out.vm(
+            "CPUID timing",
+            Strength::Medium,
+            format!(
+                "CPUID timing suspicious: median {} ticks (threshold {})",
+                ticks, THRESHOLD_TICKS
+            ),
         );
     } else {
-        println!(
-            "[*] CPUID timing looks like bare metal: median {} ticks (threshold {})",
+        out.note(format!(
+            "CPUID timing looks like bare metal: median {} ticks (threshold {})",
             ticks, THRESHOLD_TICKS
-        );
+        ));
     }
+    out
+}
+
+/// Detect a hypervisor by measuring CPUID latency.
+#[cfg(target_arch = "x86_64")]
+pub fn collect_cpuid_timing() -> CheckOutput {
+    build_output(measure_cpuid_ticks())
 }
 
 /// CPUID timing is only implemented for x86_64.
 #[cfg(not(target_arch = "x86_64"))]
-pub fn detect_cpuid_timing() {
-    println!("[*] CPUID timing not supported on this architecture");
+pub fn collect_cpuid_timing() -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
+    out.note("CPUID timing not supported on this architecture");
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::report::Kind;
+
+    #[test]
+    fn median_of_empty_slice_is_zero() {
+        assert_eq!(median(&mut []), 0);
+    }
+
+    #[test]
+    fn median_picks_the_middle_value() {
+        assert_eq!(median(&mut [5, 1, 9]), 5);
+        assert_eq!(median(&mut [7]), 7);
+    }
+
+    #[test]
+    fn slow_cpuid_is_a_medium_vm_finding() {
+        let out = build_output(THRESHOLD_TICKS + 1);
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "CPUID timing");
+        assert_eq!(out.findings[0].strength, Strength::Medium);
+        assert_eq!(out.findings[0].kind, Kind::Vm);
+        assert!(out.notes.is_empty());
+    }
+
+    #[test]
+    fn threshold_is_exclusive() {
+        assert!(build_output(THRESHOLD_TICKS).findings.is_empty());
+        assert_eq!(build_output(THRESHOLD_TICKS + 1).findings.len(), 1);
+    }
+
+    #[test]
+    fn fast_cpuid_only_adds_a_note() {
+        let out = build_output(150);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes.len(), 1);
+        assert!(out.notes[0].contains("bare metal"));
+        assert!(out.notes[0].contains("150"));
+    }
 }

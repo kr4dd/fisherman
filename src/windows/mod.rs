@@ -1,9 +1,10 @@
 // src/windows/mod.rs
 pub mod windows;
 
+use crate::report::CheckOutput;
 use crate::strategy::OSStrategy;
 
-use sysinfo::{System};
+use sysinfo::System;
 
 pub struct WindowsStrategy;
 
@@ -14,23 +15,17 @@ impl WindowsStrategy {
 }
 
 impl OSStrategy for WindowsStrategy {
-
-    fn detect_vbox(&self){
-        windows::detect_vbox_usage();
-    }   
-
-    fn detect_vmware(&self) {
-        windows::detect_vmware_usage();
+    fn detect_vbox(&self) -> CheckOutput {
+        windows::detect_vbox_usage()
     }
 
-    fn detect_hypervisor_based_on_cpuid(&self) {
-        windows::detect_hypervisor_based_on_cpuid();
+    fn detect_vmware(&self) -> CheckOutput {
+        windows::detect_vmware_usage()
     }
 
-    fn detect_dmi(&self) {
-        crate::dmi::detect_dmi();
+    fn detect_hypervisor_based_on_cpuid(&self) -> CheckOutput {
+        windows::detect_hypervisor_based_on_cpuid()
     }
-
 }
 
 

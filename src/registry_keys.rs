@@ -6,6 +6,10 @@
 //! guest are listed: host-side keys such as VirtualBox's `Oracle\VirtualBox`
 //! or its `VBoxDrv` service are left out so a host is not flagged.
 
+use crate::report::{CheckOutput, Strength};
+
+const TITLE: &str = "Checking guest tool registry keys";
+
 /// Registry keys under HKEY_LOCAL_MACHINE: (key path, product).
 pub const KEYS: [(&str, &str); 14] = [
     (r"SOFTWARE\Oracle\VirtualBox Guest Additions", "VirtualBox"),
@@ -39,32 +43,44 @@ pub fn scan<F: Fn(&str) -> bool>(exists: F) -> Vec<KeyFinding> {
         .collect()
 }
 
-/// Look for guest tool registry keys and report the ones found.
+/// Turn the key findings into a check output. A guest tool key is strong evidence.
+pub fn build_output(findings: &[KeyFinding]) -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
+    if findings.is_empty() {
+        out.note("No hypervisor registry keys found");
+    }
+    for f in findings {
+        out.vm(
+            "Registry keys",
+            Strength::Strong,
+            format!("Registry key HKLM\\{} indicates {}", f.key, f.product),
+        );
+    }
+    out
+}
+
+/// Look for guest tool registry keys.
 #[cfg(target_os = "windows")]
-pub fn detect_registry_keys() {
+pub fn collect_registry_keys() -> CheckOutput {
     use winreg::enums::HKEY_LOCAL_MACHINE;
     use winreg::RegKey;
 
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let findings = scan(|path| hklm.open_subkey(path).is_ok());
-
-    if findings.is_empty() {
-        println!("[*] No hypervisor registry keys found");
-    }
-    for f in findings {
-        println!("[*] Registry key HKLM\\{} indicates {}", f.key, f.product);
-    }
+    build_output(&scan(|path| hklm.open_subkey(path).is_ok()))
 }
 
 /// Registry checks only exist on Windows.
 #[cfg(not(target_os = "windows"))]
-pub fn detect_registry_keys() {
-    println!("[*] Registry key detection not supported on this OS");
+pub fn collect_registry_keys() -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
+    out.note("Registry key detection not supported on this OS");
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
     use std::collections::HashSet;
 
     #[test]
@@ -104,5 +120,23 @@ mod tests {
             assert!(!product.is_empty());
             assert!(seen.insert(*key), "{} listed twice", key);
         }
+    }
+
+    #[test]
+    fn output_without_findings_has_a_note_and_no_findings() {
+        let out = build_output(&[]);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes, vec!["No hypervisor registry keys found".to_string()]);
+    }
+
+    #[test]
+    fn output_marks_each_key_as_a_strong_vm_finding() {
+        let found = scan(|p| p == r"SOFTWARE\VMware, Inc.\VMware Tools");
+        let out = build_output(&found);
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "Registry keys");
+        assert_eq!(out.findings[0].strength, Strength::Strong);
+        assert_eq!(out.findings[0].kind, Kind::Vm);
+        assert!(out.findings[0].detail.contains("VMware"));
     }
 }

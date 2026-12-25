@@ -6,7 +6,13 @@
 //! first three bytes of every interface address reveals the hypervisor unless
 //! the guest has been configured with a custom MAC.
 
+use crate::report::{CheckOutput, Strength};
 use sysinfo::Networks;
+
+const TITLE: &str = "Checking MAC address prefixes";
+
+/// Label of the VirtualBox host-only prefix.
+const HOST_ONLY: &str = "VirtualBox host-only adapter";
 
 /// Known hypervisor OUI prefixes (first three bytes of the MAC address).
 ///
@@ -15,7 +21,7 @@ use sysinfo::Networks;
 /// machine is a guest.
 const PREFIXES: [([u8; 3], &str); 14] = [
     ([0x08, 0x00, 0x27], "VirtualBox"),
-    ([0x0A, 0x00, 0x27], "VirtualBox host-only adapter"),
+    ([0x0A, 0x00, 0x27], HOST_ONLY),
     ([0x00, 0x05, 0x69], "VMware"),
     ([0x00, 0x0C, 0x29], "VMware"),
     ([0x00, 0x1C, 0x14], "VMware"),
@@ -68,8 +74,41 @@ pub fn scan(interfaces: &[(String, [u8; 6])]) -> Vec<MacFinding> {
         .collect()
 }
 
+/// A prefix is medium evidence, since a custom MAC hides it and some prefixes
+/// are used by tools that also run on hosts. The VirtualBox host-only prefix
+/// only shows that VirtualBox is installed, so it is weak.
+pub fn strength_of(product: &str) -> Strength {
+    if product == HOST_ONLY {
+        Strength::Weak
+    } else {
+        Strength::Medium
+    }
+}
+
+/// Turn the interface list into a check output.
+pub fn build_output(interfaces: &[(String, [u8; 6])]) -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
+    if interfaces.is_empty() {
+        out.note("MAC address information not available");
+        return out;
+    }
+
+    let findings = scan(interfaces);
+    if findings.is_empty() {
+        out.note("No hypervisor MAC prefixes found");
+    }
+    for f in findings {
+        out.vm(
+            "MAC prefix",
+            strength_of(f.product),
+            format!("MAC {} ({}) indicates {}", f.mac, f.interface, f.product),
+        );
+    }
+    out
+}
+
 /// Read the MAC address of every network interface and report VM prefixes.
-pub fn detect_mac() {
+pub fn collect_mac() -> CheckOutput {
     let networks = Networks::new_with_refreshed_list();
     let mut interfaces: Vec<(String, [u8; 6])> = networks
         .iter()
@@ -78,26 +117,13 @@ pub fn detect_mac() {
         .collect();
     interfaces.sort();
 
-    if interfaces.is_empty() {
-        println!("[*] MAC address information not available");
-        return;
-    }
-
-    let findings = scan(&interfaces);
-    if findings.is_empty() {
-        println!("[*] No hypervisor MAC prefixes found");
-    }
-    for f in findings {
-        println!(
-            "[*] MAC {} ({}) indicates {}",
-            f.mac, f.interface, f.product
-        );
-    }
+    build_output(&interfaces)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
     use std::collections::HashSet;
 
     #[test]
@@ -182,5 +208,50 @@ mod tests {
         assert_eq!(findings[0].interface, "eth0");
         assert_eq!(findings[0].mac, "08:00:27:01:02:03");
         assert_eq!(findings[0].product, "VirtualBox");
+    }
+
+    #[test]
+    fn host_only_prefix_is_weak_and_others_are_medium() {
+        assert_eq!(strength_of("VirtualBox host-only adapter"), Strength::Weak);
+        assert_eq!(strength_of("VirtualBox"), Strength::Medium);
+        assert_eq!(strength_of("VMware"), Strength::Medium);
+    }
+
+    #[test]
+    fn output_without_interfaces_says_not_available() {
+        let out = build_output(&[]);
+        assert!(out.findings.is_empty());
+        assert_eq!(
+            out.notes,
+            vec!["MAC address information not available".to_string()]
+        );
+    }
+
+    #[test]
+    fn output_for_physical_nics_has_only_a_note() {
+        let interfaces = vec![("eth0".to_string(), [0x3C, 0x52, 0x82, 0x01, 0x02, 0x03])];
+        let out = build_output(&interfaces);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes, vec!["No hypervisor MAC prefixes found".to_string()]);
+    }
+
+    #[test]
+    fn output_marks_matches_with_their_strength() {
+        let interfaces = vec![
+            ("eth0".to_string(), [0x08, 0x00, 0x27, 0x01, 0x02, 0x03]),
+            ("vboxnet0".to_string(), [0x0A, 0x00, 0x27, 0x00, 0x00, 0x00]),
+        ];
+        let out = build_output(&interfaces);
+        assert_eq!(out.findings.len(), 2);
+        assert!(out
+            .findings
+            .iter()
+            .all(|f| f.technique == "MAC prefix" && f.kind == Kind::Vm));
+        assert_eq!(out.findings[0].strength, Strength::Medium);
+        assert_eq!(out.findings[1].strength, Strength::Weak);
+        assert_eq!(
+            out.findings[0].detail,
+            "MAC 08:00:27:01:02:03 (eth0) indicates VirtualBox"
+        );
     }
 }
