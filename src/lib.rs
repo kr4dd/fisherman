@@ -15,6 +15,7 @@ pub mod windows;
 pub mod linux;
 pub mod macos;
 
+use report::{CheckOutput, Report};
 use std::env;
 use strategy::OSStrategy;
 
@@ -27,7 +28,7 @@ impl OSContext {
     pub fn new() -> Self {
         let current_os = env::consts::OS.to_string();
         let strategy = Self::create_strategy_for_os(&current_os);
-        
+
         Self {
             strategy,
             current_os,
@@ -36,7 +37,7 @@ impl OSContext {
 
     pub fn with_specific_os(os_name: &str) -> Self {
         let strategy = Self::create_strategy_for_os(os_name);
-        
+
         Self {
             strategy,
             current_os: os_name.to_string(),
@@ -66,52 +67,69 @@ impl OSContext {
     }
 
     // Delegate methods to the current strategy
-    pub fn detect_vbox(&self) {
-        self.strategy.detect_vbox();
+    pub fn detect_vbox(&self) -> CheckOutput {
+        self.strategy.detect_vbox()
     }
 
-    pub fn detect_vmware(&self) {
-        self.strategy.detect_vmware();
+    pub fn detect_vmware(&self) -> CheckOutput {
+        self.strategy.detect_vmware()
     }
 
-    pub fn detect_hypervisor_based_on_cpuid(&self) {
-        self.strategy.detect_hypervisor_based_on_cpuid();
+    pub fn detect_hypervisor_based_on_cpuid(&self) -> CheckOutput {
+        self.strategy.detect_hypervisor_based_on_cpuid()
     }
 
-    pub fn detect_cpuid_timing(&self) {
-        self.strategy.detect_cpuid_timing();
+    pub fn detect_cpuid_timing(&self) -> CheckOutput {
+        self.strategy.detect_cpuid_timing()
     }
 
-    pub fn detect_dmi(&self) {
-        self.strategy.detect_dmi();
+    pub fn detect_dmi(&self) -> CheckOutput {
+        self.strategy.detect_dmi()
     }
 
-    pub fn detect_mac(&self) {
-        self.strategy.detect_mac();
+    pub fn detect_mac(&self) -> CheckOutput {
+        self.strategy.detect_mac()
     }
 
-    pub fn detect_guest_tools(&self) {
-        self.strategy.detect_guest_tools();
+    pub fn detect_guest_tools(&self) -> CheckOutput {
+        self.strategy.detect_guest_tools()
     }
 
-    pub fn detect_hypervisor_devices(&self) {
-        self.strategy.detect_hypervisor_devices();
+    pub fn detect_hypervisor_devices(&self) -> CheckOutput {
+        self.strategy.detect_hypervisor_devices()
     }
 
-    pub fn detect_registry_keys(&self) {
-        self.strategy.detect_registry_keys();
+    pub fn detect_registry_keys(&self) -> CheckOutput {
+        self.strategy.detect_registry_keys()
     }
 
-    pub fn detect_windows_hardware(&self) {
-        self.strategy.detect_windows_hardware();
+    pub fn detect_windows_hardware(&self) -> CheckOutput {
+        self.strategy.detect_windows_hardware()
     }
 
-    pub fn detect_container(&self) {
-        self.strategy.detect_container();
+    pub fn detect_container(&self) -> CheckOutput {
+        self.strategy.detect_container()
     }
 
-    pub fn detect_low_resources(&self) {
-        self.strategy.detect_low_resources();
+    pub fn detect_low_resources(&self) -> CheckOutput {
+        self.strategy.detect_low_resources()
     }
 
+    /// Run every check in order and collect the results into one report.
+    pub fn run_all(&self) -> Report {
+        let mut report = Report::new();
+        report.push(self.detect_vbox());
+        report.push(self.detect_vmware());
+        report.push(self.detect_hypervisor_based_on_cpuid());
+        report.push(self.detect_cpuid_timing());
+        report.push(self.detect_dmi());
+        report.push(self.detect_mac());
+        report.push(self.detect_guest_tools());
+        report.push(self.detect_hypervisor_devices());
+        report.push(self.detect_registry_keys());
+        report.push(self.detect_windows_hardware());
+        report.push(self.detect_container());
+        report.push(self.detect_low_resources());
+        report
+    }
 }
