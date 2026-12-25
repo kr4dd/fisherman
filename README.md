@@ -11,6 +11,62 @@ libcpuid-dev
 mingw-w64
 ```
 
+## Usage
+
+```bash
+cargo run --release            # text report
+cargo run --release -- --json  # JSON report
+```
+
+Every check runs and the results are combined into one verdict. The exit code is `1` when the verdict is Detected and `0` otherwise, so scripts can branch on it. An unknown argument exits with `2`. `--help` prints the usage.
+
+## Scoring and verdict
+
+Each finding has a strength, and each strength is worth points:
+
+| Strength | Points | Typical evidence |
+|---|---|---|
+| Strong | 5 | CPUID hypervisor flag and vendor, DMI/SMBIOS and I/O Kit platform strings, guest tool processes, modules and drivers, hypervisor device nodes, Windows registry keys, Windows disk and adapter names |
+| Medium | 3 | MAC address prefix, CPUID timing, Linux disk model strings and paravirtual disk drivers |
+| Weak | 1 | Low CPU, RAM or disk size, a placeholder macOS serial number, macOS USB vendor names |
+
+The verdict follows from the total score:
+
+| Score | Verdict |
+|---|---|
+| 0 | Not detected |
+| 1 to 4 | Suspicious |
+| 5 or more | Detected |
+
+A technique counts once, at its strongest finding, so a check that reports many hits (several registry keys, for example) does not inflate the score. One strong technique is enough for Detected. Two medium techniques also reach it (3 + 3), while two weak techniques stay Suspicious. A few individual findings are weaker than the usual strength of their technique, and the output shows the strength of every finding.
+
+Container findings are listed in the report but do not count towards the score, the verdict or the exit code, because a container is not a VM. The strengths and thresholds are judgment calls, not measured values, and they will change once the false-positive rate on real machines is known.
+
+The JSON report has this shape:
+
+```json
+{
+  "verdict": "detected",
+  "score": 5,
+  "checks": [
+    {
+      "title": "Checking DMI/SMBIOS firmware strings",
+      "notes": [],
+      "findings": [
+        {
+          "technique": "DMI",
+          "strength": "strong",
+          "kind": "vm",
+          "detail": "sys_vendor = \"QEMU\" indicates QEMU"
+        }
+      ]
+    }
+  ]
+}
+```
+
+`verdict` is `not_detected`, `suspicious` or `detected`. `strength` is `weak`, `medium` or `strong`, and `kind` is `vm` or `container`. `notes` holds informational lines such as "No VM markers found".
+
 ## Detection techniques
 
 | Technique | Linux | Windows | macOS |
@@ -66,13 +122,17 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Detect virtio block disks by the `virtio_blk` driver and match the QEMU NVMe model string on Linux.
 - [x] Windows virtual disk and network adapter names from the registry.
 - [x] Disk size check on the largest fixed disk, skipping removable drives.
+- [x] Give each finding a strength, add up one score per technique and print an overall verdict.
+- [x] Add `--json` output and a non-zero exit code when a VM is detected.
 
 ### Next: macOS support
 - [ ] Test the macOS checks, including the I/O Kit fields, on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
 - [ ] Add a macOS device node check. The VMware Tools process name `vmware-tools-daemon` is already covered.
+- [ ] Report every hypervisor the macOS hardware model matches, not only VirtualBox and VMware.
 
 ### Next: Linux depth
 - [ ] Test the Linux checks on real VirtualBox, VMware, QEMU/KVM and Hyper-V guests and on bare metal.
+- [ ] Report every disk marker the Linux parser recognises (QEMU and Hyper-V `Virtual Disk` as well), not only VirtualBox and VMware.
 - [ ] Test the container check in Docker, Podman, LXC and Kubernetes containers, and on a host without systemd.
 - [ ] Check the new DMI fields and cloud markers on real EC2, GCE, DigitalOcean, OpenStack and Azure instances.
 - [ ] Check NVMe `model` files on real NVMe guests and cloud NVMe disks (EBS, Google Persistent Disk, Azure).
@@ -82,8 +142,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [ ] Test the disk and adapter name check on real guests and on hosts with each product installed.
 
 ### Later: scoring and output
-- [ ] Give each technique a weight and print an overall verdict instead of one line per check, so weak signals such as low CPU/RAM count for less than strong ones such as DMI.
-- [ ] Add `--json` output and a non-zero exit code when a VM is detected.
+- [ ] Tune the strengths and the 5-point threshold against the false-positive rate recorded on real machines.
 - [ ] Add a flag to run a single technique, or to skip the slow ones.
 
 ### Later: testing and quality
