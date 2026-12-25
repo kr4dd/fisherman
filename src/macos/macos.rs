@@ -28,6 +28,11 @@ const MARKERS: [(&str, &str, bool); 9] = [
     ("xen", "Xen", true),
 ];
 
+/// Products with their own check (`detect_vbox` and `detect_vmware`). A hardware
+/// model that names any other product is reported by the hypervisor check, so
+/// no model is reported twice.
+const DEDICATED_PRODUCTS: [&str; 2] = ["VirtualBox", "VMware"];
+
 /// `IOPlatformExpertDevice` properties checked for hypervisor markers.
 pub const PLATFORM_KEYS: [&str; 4] = ["board-id", "model", "manufacturer", "product-name"];
 
@@ -187,8 +192,14 @@ pub fn build_product_output(
     out
 }
 
-/// Report `kern.hv_vmm_present` and the CPU VMM flag, both strong evidence.
-pub fn build_hypervisor_output(present: Option<bool>, vmm_flag: Option<bool>) -> CheckOutput {
+/// Report `kern.hv_vmm_present`, the CPU VMM flag and a hardware model that
+/// names a product without its own check (Parallels, QEMU, Xen or Apple
+/// Virtualization). All of them are strong evidence.
+pub fn build_hypervisor_output(
+    present: Option<bool>,
+    vmm_flag: Option<bool>,
+    product: Option<&str>,
+) -> CheckOutput {
     let mut out = CheckOutput::new("Checking hypervisor based on CPUID");
 
     if present == Some(true) {
@@ -207,6 +218,22 @@ pub fn build_hypervisor_output(present: Option<bool>, vmm_flag: Option<bool>) ->
     }
     if present != Some(true) && vmm_flag != Some(true) {
         out.note("No hypervisor flag from sysctl");
+    }
+
+    match product {
+        Some(found) if !DEDICATED_PRODUCTS.contains(&found) => {
+            out.vm(
+                DMI_TECHNIQUE,
+                Strength::Strong,
+                format!(
+                    "Hardware model or I/O Kit platform device indicates {}",
+                    found
+                ),
+            );
+        }
+        _ => {
+            out.note("No Parallels, QEMU, Xen or Apple Virtualization marker in the hardware model or I/O Kit platform device");
+        }
     }
     out
 }
@@ -271,12 +298,13 @@ pub fn detect_vmware_usage() -> CheckOutput {
     )
 }
 
-/// Detect a hypervisor through `kern.hv_vmm_present` and the CPU VMM flag.
+/// Detect a hypervisor through `kern.hv_vmm_present` and the CPU VMM flag, and
+/// report a hardware model that names Parallels, QEMU, Xen or Apple Virtualization.
 pub fn detect_hypervisor_based_on_cpuid() -> CheckOutput {
     let present = run("sysctl", &["-n", "kern.hv_vmm_present"]).and_then(|o| parse_flag(&o));
     let vmm_flag = run("sysctl", &["-n", "machdep.cpu.features"]).map(|f| has_vmm_feature(&f));
 
-    build_hypervisor_output(present, vmm_flag)
+    build_hypervisor_output(present, vmm_flag, product_from_system())
 }
 
 /// Report hypervisor markers in the `IOPlatformExpertDevice` fields and USB vendor names.
@@ -365,6 +393,13 @@ mod tests {
     }
 
     #[test]
+    fn dedicated_products_are_known_marker_products() {
+        for product in DEDICATED_PRODUCTS {
+            assert!(MARKERS.iter().any(|(_, p, _)| *p == product));
+        }
+    }
+
+    #[test]
     fn parses_quoted_and_angle_bracket_values() {
         assert_eq!(
             parse_properties(REAL_MAC, "IOPlatformSerialNumber"),
@@ -444,15 +479,15 @@ mod tests {
 
     #[test]
     fn hypervisor_output_reports_each_sysctl_signal_as_strong() {
-        let both = build_hypervisor_output(Some(true), Some(true));
+        let both = build_hypervisor_output(Some(true), Some(true), None);
         assert_eq!(both.findings.len(), 2);
         assert!(both
             .findings
             .iter()
             .all(|f| f.technique == "CPUID hypervisor" && f.strength == Strength::Strong));
-        assert!(both.notes.is_empty());
+        assert_eq!(both.notes.len(), 1);
 
-        let only_flag = build_hypervisor_output(Some(false), Some(true));
+        let only_flag = build_hypervisor_output(Some(false), Some(true), None);
         assert_eq!(only_flag.findings.len(), 1);
         assert_eq!(
             only_flag.findings[0].detail,
@@ -461,10 +496,36 @@ mod tests {
     }
 
     #[test]
-    fn hypervisor_output_without_signals_has_a_note() {
-        let out = build_hypervisor_output(Some(false), None);
+    fn hypervisor_output_without_signals_has_notes() {
+        let out = build_hypervisor_output(Some(false), None, None);
         assert!(out.findings.is_empty());
-        assert_eq!(out.notes, vec!["No hypervisor flag from sysctl".to_string()]);
+        assert_eq!(out.notes.len(), 2);
+        assert_eq!(out.notes[0], "No hypervisor flag from sysctl");
+    }
+
+    #[test]
+    fn hypervisor_output_reports_models_of_products_without_their_own_check() {
+        for product in ["Parallels", "QEMU", "Xen", "Apple Virtualization"] {
+            let out = build_hypervisor_output(Some(false), Some(false), Some(product));
+            assert_eq!(out.findings.len(), 1, "{}", product);
+            assert_eq!(out.findings[0].technique, "DMI");
+            assert_eq!(out.findings[0].strength, Strength::Strong);
+            assert_eq!(
+                out.findings[0].detail,
+                format!(
+                    "Hardware model or I/O Kit platform device indicates {}",
+                    product
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn hypervisor_output_leaves_virtualbox_and_vmware_models_to_their_own_checks() {
+        for product in ["VirtualBox", "VMware"] {
+            let out = build_hypervisor_output(Some(false), Some(false), Some(product));
+            assert!(out.findings.is_empty(), "{}", product);
+        }
     }
 
     #[test]
