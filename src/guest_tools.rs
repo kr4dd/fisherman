@@ -2,8 +2,12 @@
 //! Guest tool based VM detection: running helper processes, loaded kernel
 //! modules (Linux) and installed guest drivers (Windows).
 
+use crate::report::{CheckOutput, Strength};
 use std::collections::BTreeSet;
 use sysinfo::{ProcessesToUpdate, System};
+
+/// Product label of the virtio kernel modules, which a KVM host loads too.
+const VIRTIO_PRODUCT: &str = "QEMU/KVM (virtio)";
 
 /// Lowercase process names (without ".exe") started by guest tools.
 const PROCESSES: [(&str, &str); 14] = [
@@ -37,8 +41,8 @@ const LINUX_MODULES: [(&str, &str); 12] = [
     ("vmw_balloon", "VMware"),
     ("vmw_vmci", "VMware"),
     ("vmxnet", "VMware"),
-    ("virtio_pci", "QEMU/KVM (virtio)"),
-    ("virtio_net", "QEMU/KVM (virtio)"),
+    ("virtio_pci", VIRTIO_PRODUCT),
+    ("virtio_net", VIRTIO_PRODUCT),
     ("hv_vmbus", "Microsoft Hyper-V"),
     ("hv_utils", "Microsoft Hyper-V"),
     ("hv_netvsc", "Microsoft Hyper-V"),
@@ -141,8 +145,34 @@ pub fn scan(processes: &[String], modules: &[String], drivers: &[String]) -> Vec
     found.into_iter().collect()
 }
 
-/// Look for guest tool processes, kernel modules and drivers and report them.
-pub fn detect_guest_tools() {
+/// Guest tool artifacts are strong evidence, except the virtio kernel modules,
+/// which a KVM host loads as well.
+pub fn strength_of(finding: &GuestToolFinding) -> Strength {
+    if finding.kind == "kernel module" && finding.product == VIRTIO_PRODUCT {
+        Strength::Weak
+    } else {
+        Strength::Strong
+    }
+}
+
+/// Turn the findings into a check output.
+pub fn build_output(findings: &[GuestToolFinding]) -> CheckOutput {
+    let mut out = CheckOutput::new("Checking guest tool processes and drivers");
+    if findings.is_empty() {
+        out.note("No guest tool processes or drivers found");
+    }
+    for f in findings {
+        out.vm(
+            "Guest tools",
+            strength_of(f),
+            format!("Guest tool {} \"{}\" indicates {}", f.kind, f.name, f.product),
+        );
+    }
+    out
+}
+
+/// Look for guest tool processes, kernel modules and drivers.
+pub fn collect_guest_tools() -> CheckOutput {
     let processes = running_processes();
 
     #[cfg(target_os = "linux")]
@@ -155,18 +185,13 @@ pub fn detect_guest_tools() {
     #[cfg(not(target_os = "windows"))]
     let drivers: Vec<String> = Vec::new();
 
-    let findings = scan(&processes, &modules, &drivers);
-    if findings.is_empty() {
-        println!("[*] No guest tool processes or drivers found");
-    }
-    for f in findings {
-        println!("[*] Guest tool {} \"{}\" indicates {}", f.kind, f.name, f.product);
-    }
+    build_output(&scan(&processes, &modules, &drivers))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
     use std::collections::HashSet;
 
     fn s(v: &str) -> String {
@@ -348,5 +373,45 @@ mod tests {
         for (name, _) in LINUX_MODULES.iter() {
             assert!(!name.contains('-'), "{} must use underscores", name);
         }
+    }
+
+    #[test]
+    fn virtio_modules_are_weak_and_everything_else_is_strong() {
+        let findings = scan(
+            &[s("vmtoolsd")],
+            &[s("virtio_net"), s("vboxguest")],
+            &[s("VBoxGuest.sys")],
+        );
+        let weak: Vec<&str> = findings
+            .iter()
+            .filter(|f| strength_of(f) == Strength::Weak)
+            .map(|f| f.name.as_str())
+            .collect();
+        assert_eq!(weak, vec!["virtio_net"]);
+        assert_eq!(findings.len(), 4);
+    }
+
+    #[test]
+    fn output_without_findings_has_a_note_and_no_findings() {
+        let out = build_output(&[]);
+        assert!(out.findings.is_empty());
+        assert_eq!(
+            out.notes,
+            vec!["No guest tool processes or drivers found".to_string()]
+        );
+    }
+
+    #[test]
+    fn output_marks_findings_as_vm_guest_tool_findings() {
+        let out = build_output(&scan(&[s("VBoxService.exe")], &[], &[]));
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "Guest tools");
+        assert_eq!(out.findings[0].strength, Strength::Strong);
+        assert_eq!(out.findings[0].kind, Kind::Vm);
+        assert_eq!(
+            out.findings[0].detail,
+            "Guest tool process \"VBoxService.exe\" indicates VirtualBox"
+        );
+        assert!(out.notes.is_empty());
     }
 }

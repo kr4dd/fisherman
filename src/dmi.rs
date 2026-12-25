@@ -7,6 +7,10 @@
 //! these strings are often left untouched even when a hypervisor hides
 //! its CPUID signature.
 
+use crate::report::{CheckOutput, Strength};
+
+const TITLE: &str = "Checking DMI/SMBIOS firmware strings";
+
 /// DMI fields inspected on Linux (files under /sys/class/dmi/id/).
 /// `product_serial` is only readable as root; unreadable fields are skipped.
 pub const DMI_FIELDS: [&str; 11] = [
@@ -101,32 +105,32 @@ pub fn scan(fields: &[(String, String)]) -> Vec<DmiFinding> {
         .collect()
 }
 
-/// Print the scan result for the collected fields.
-#[cfg_attr(
-    not(any(target_os = "linux", target_os = "windows")),
-    allow(dead_code)
-)]
-fn report(fields: &[(String, String)]) {
+/// Turn the collected fields into a check output. A hypervisor name in the
+/// firmware strings is strong evidence.
+pub fn build_output(fields: &[(String, String)]) -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
     if fields.is_empty() {
-        println!("[*] DMI information not available");
-        return;
+        out.note("DMI information not available");
+        return out;
     }
 
     let findings = scan(fields);
     if findings.is_empty() {
-        println!("[*] No VM markers found in DMI strings");
+        out.note("No VM markers found in DMI strings");
     }
     for f in findings {
-        println!(
-            "[*] DMI {} = \"{}\" indicates {}",
-            f.field, f.value, f.product
+        out.vm(
+            "DMI",
+            Strength::Strong,
+            format!("DMI {} = \"{}\" indicates {}", f.field, f.value, f.product),
         );
     }
+    out
 }
 
-/// Read DMI strings from sysfs and report VM markers.
+/// Read DMI strings from sysfs.
 #[cfg(target_os = "linux")]
-pub fn detect_dmi() {
+pub fn collect_dmi() -> CheckOutput {
     let mut fields: Vec<(String, String)> = Vec::new();
 
     for name in DMI_FIELDS {
@@ -136,22 +140,19 @@ pub fn detect_dmi() {
         }
     }
 
-    report(&fields);
+    build_output(&fields)
 }
 
-/// Read SMBIOS strings from the registry and report VM markers.
+/// Read SMBIOS strings from the registry.
 #[cfg(target_os = "windows")]
-pub fn detect_dmi() {
+pub fn collect_dmi() -> CheckOutput {
     use winreg::enums::HKEY_LOCAL_MACHINE;
     use winreg::RegKey;
 
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
     let key = match hklm.open_subkey(r"HARDWARE\DESCRIPTION\System\BIOS") {
         Ok(key) => key,
-        Err(_) => {
-            println!("[*] DMI information not available");
-            return;
-        }
+        Err(_) => return build_output(&[]),
     };
 
     let fields: Vec<(String, String)> = WINDOWS_BIOS_VALUES
@@ -163,18 +164,21 @@ pub fn detect_dmi() {
         })
         .collect();
 
-    report(&fields);
+    build_output(&fields)
 }
 
 /// DMI detection is only implemented for Linux and Windows for now.
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-pub fn detect_dmi() {
-    println!("[*] DMI detection not supported on this OS yet");
+pub fn collect_dmi() -> CheckOutput {
+    let mut out = CheckOutput::new(TITLE);
+    out.note("DMI detection not supported on this OS yet");
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Kind;
     use std::collections::HashSet;
 
     #[test]
@@ -292,5 +296,38 @@ mod tests {
         for name in DMI_FIELDS.iter() {
             assert!(seen.insert(*name), "{} listed twice", name);
         }
+    }
+
+    #[test]
+    fn output_without_fields_says_not_available() {
+        let out = build_output(&[]);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes, vec!["DMI information not available".to_string()]);
+    }
+
+    #[test]
+    fn output_for_physical_hardware_has_only_a_note() {
+        let fields = vec![("sys_vendor".to_string(), "Dell Inc.".to_string())];
+        let out = build_output(&fields);
+        assert!(out.findings.is_empty());
+        assert_eq!(out.notes, vec!["No VM markers found in DMI strings".to_string()]);
+    }
+
+    #[test]
+    fn output_marks_matches_as_strong_dmi_findings() {
+        let fields = vec![
+            ("sys_vendor".to_string(), "QEMU".to_string()),
+            ("board_vendor".to_string(), "Dell Inc.".to_string()),
+        ];
+        let out = build_output(&fields);
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "DMI");
+        assert_eq!(out.findings[0].strength, Strength::Strong);
+        assert_eq!(out.findings[0].kind, Kind::Vm);
+        assert_eq!(
+            out.findings[0].detail,
+            "DMI sys_vendor = \"QEMU\" indicates QEMU"
+        );
+        assert!(out.notes.is_empty());
     }
 }
