@@ -23,7 +23,7 @@ mingw-w64
 | Guest tool registry keys | No | Yes | No |
 | Disk and network adapter names from the registry | No | Yes | No |
 | Container indicators | Yes | No | No |
-| Low CPU count and RAM size | Yes | Yes | Shared check, untested |
+| Low CPU count, RAM and disk size | Yes | Yes | Shared check, untested |
 | `/proc/cpuinfo` hypervisor flag and disk model strings | Yes | No | No |
 | `sysctl` hypervisor flags and `ioreg` model | No | No | Yes |
 
@@ -41,7 +41,7 @@ The Windows disk and adapter check reads the device instance names under `HKLM\S
 
 The Linux container check tells containers apart from VMs, since a container shares the host kernel and the hypervisor checks do not see it. It looks for Docker, Kubernetes, Podman and LXC markers in the `/proc/1/cgroup` path, the `container=` variable in `/proc/1/environ` (readable as root only), the files `/.dockerenv`, `/run/.containerenv` and `/proc/sys/fs/binfmt_misc/WSLInterop`, and the output of `systemd-detect-virt --container` when systemd is installed. A container with a private cgroup namespace on cgroup v2 shows only `0::/` in the cgroup file, so it may match nothing there. Runtimes do not guarantee these signals, so a miss does not prove the process is outside a container. It has not been run in a real container yet.
 
-The resource check reports the logical CPU count and total RAM, and flags fewer than 2 CPUs or less than 3 GiB of RAM. The RAM limit sits below 4 GiB because a VM configured with 4 GB reports a little less. This is weak evidence on its own, since old laptops, containers and small cloud instances can also trip it.
+The resource check reports the logical CPU count, total RAM and the size of the largest fixed disk, and flags fewer than 2 CPUs, less than 3 GiB of RAM or a largest fixed disk under 100 GiB. The RAM limit sits below 4 GiB because a VM configured with 4 GB reports a little less. Removable drives and zero-size entries are skipped, and the largest disk is used instead of a sum because one device can appear under several mount points. A machine that reports no fixed disk is not flagged. The 100 GiB limit is a judgment call, not a measured value. This is weak evidence on its own, since old laptops, containers and small cloud instances can also trip it, and the disk limit is the most likely to flag a real machine.
 
 The Linux check reads the `hypervisor` flag from the `flags` (x86) or `Features` (ARM) line of `/proc/cpuinfo`, and `/sys/hypervisor/type` when it exists. It also reads the vendor and model of each disk under `/sys/block/*/device` and matches them against VirtualBox (`VBOX`), VMware, QEMU and Hyper-V (`Virtual Disk`) strings. Virtio block disks are recognised by their `virtio_blk` driver link and reported as QEMU/KVM (virtio), and a QEMU NVMe controller is matched by its model string. Other NVMe disks may not expose a `model` file, so they may not match the disk check. The `hypervisor` flag also appears on WSL2 and in nested setups. It has not been run on a real VM yet.
 
@@ -65,6 +65,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] More `IOPlatformExpertDevice` fields (serial number, board-id) and USB vendor names on macOS.
 - [x] Detect virtio block disks by the `virtio_blk` driver and match the QEMU NVMe model string on Linux.
 - [x] Windows virtual disk and network adapter names from the registry.
+- [x] Disk size check on the largest fixed disk, skipping removable drives.
 
 ### Next: macOS support
 - [ ] Test the macOS checks, including the I/O Kit fields, on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
@@ -79,7 +80,6 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 ### Next: Windows depth
 - [ ] Test the registry key check on real VirtualBox, VMware and Hyper-V guests and on a host with each product installed.
 - [ ] Test the disk and adapter name check on real guests and on hosts with each product installed.
-- [ ] Disk size and removable-drive filtering as a resource check.
 
 ### Later: scoring and output
 - [ ] Give each technique a weight and print an overall verdict instead of one line per check, so weak signals such as low CPU/RAM count for less than strong ones such as DMI.
@@ -87,7 +87,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [ ] Add a flag to run a single technique, or to skip the slow ones.
 
 ### Later: testing and quality
-- [ ] Run the checks on real VirtualBox, VMware, Hyper-V and QEMU guests and on bare metal, then record the false-positive rate.
+- [ ] Run the checks on real VirtualBox, VMware, Hyper-V and QEMU guests and on bare metal, then record the false-positive rate, including the 100 GiB disk threshold.
 - [ ] Add sample-data tests that feed captured DMI, `/proc` and registry output through the parsers.
 - [ ] Track where the CI checks fall short of a full `cargo test` run on every OS.
 
