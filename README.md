@@ -26,7 +26,7 @@ Each finding has a strength, and each strength is worth points:
 
 | Strength | Points | Typical evidence |
 |---|---|---|
-| Strong | 5 | CPUID hypervisor flag and vendor, DMI/SMBIOS and I/O Kit platform strings, guest tool processes, modules and drivers, hypervisor device nodes, Windows registry keys, Windows disk and adapter names |
+| Strong | 5 | CPUID hypervisor flag and vendor, DMI/SMBIOS and I/O Kit platform strings, guest tool processes, modules, drivers and install paths, hypervisor device nodes, Windows registry keys, Windows disk and adapter names |
 | Medium | 3 | MAC address prefix, CPUID timing, Linux disk model strings and paravirtual disk drivers |
 | Weak | 1 | Low CPU, RAM or disk size, a placeholder macOS serial number, macOS USB vendor names |
 
@@ -74,7 +74,7 @@ The JSON report has this shape:
 | CPUID timing check | Yes | Yes | Shared check, untested |
 | DMI/SMBIOS string check | Yes | Yes | I/O Kit platform fields, untested |
 | MAC address prefix check | Yes | Yes | Shared check, untested |
-| Guest tool processes and drivers | Yes | Yes | Processes only |
+| Guest tool processes and drivers | Yes | Yes | Processes and install paths, untested |
 | Hypervisor device nodes | Yes | Yes | No |
 | Guest tool registry keys | No | Yes | No |
 | Disk and network adapter names from the registry | No | Yes | No |
@@ -87,9 +87,9 @@ The DMI check reads the vendor, product and BIOS strings and matches them agains
 
 The MAC check lists the network interfaces and compares the first three bytes of each address with the OUI prefixes of known hypervisors (VirtualBox, VMware, Parallels, Xen, Hyper-V, QEMU/KVM, Proxmox VE, Sun/Oracle, Virtual Iron, Virtual PC). The VirtualBox host-only prefix `0A:00:27` has its own label, because host-only adapters also exist on the host and a match only shows that VirtualBox is installed. The check can be bypassed by assigning a custom MAC to the virtual NIC.
 
-The guest tool check looks for helper processes such as `vboxservice` and `vmtoolsd` on every OS. On Linux it also reads the loaded kernel modules from `/proc/modules` (for example `vboxguest`, `vmw_vmci`, `hv_vmbus`); on Windows it checks for guest driver files such as `VBoxGuest.sys` in `System32\drivers`. The `virtio_pci` and `virtio_net` modules can also be loaded on a KVM host, so they may flag a host as a guest.
+The guest tool check looks for helper processes such as `vboxservice` and `vmtoolsd` on every OS. On Linux it also reads the loaded kernel modules from `/proc/modules` (for example `vboxguest`, `vmw_vmci`, `hv_vmbus`); on Windows it checks for guest driver files such as `VBoxGuest.sys` in `System32\drivers`. On macOS it also looks for the VMware Tools directory `/Library/Application Support/VMware Tools` and the VirtualBox Guest Additions kernel extension `VBoxGuest.kext` in `/Library/Extensions` and `/Library/StagedExtensions/Library/Extensions`. macOS does not remove the files when the extension is not loaded, so they are still found. A VM that never installed the tools shows none of them, and these paths have not been checked on a real macOS guest yet. The `virtio_pci` and `virtio_net` modules can also be loaded on a KVM host, so they may flag a host as a guest.
 
-The device node check looks for device files created by guest drivers. On Linux it checks `/dev/vboxguest`, `/dev/vboxuser` and `/sys/bus/vmbus`; on Windows it tries to open `\\.\VBoxMiniRdrDN`, `\\.\VBoxGuest`, `\\.\HGFS` and `\\.\vmci`. A Windows device counts as present unless the open fails with "not found".
+The device node check looks for device files created by guest drivers. On Linux it checks `/dev/vboxguest`, `/dev/vboxuser` and `/sys/bus/vmbus`; on Windows it tries to open `\\.\VBoxMiniRdrDN`, `\\.\VBoxGuest`, `\\.\HGFS` and `\\.\vmci`. A Windows device counts as present unless the open fails with "not found". macOS has no device node check, because no `/dev` node of a macOS guest has been confirmed.
 
 The Windows registry check tests whether keys left by guest tools and virtual hardware exist under `HKLM`: the VirtualBox Guest Additions key, the `VBOX__` ACPI tables, the `VBoxGuest`, `VBoxMouse`, `VBoxService`, `VBoxSF` and `VBoxVideo` services, the VMware Tools key and the `vmci`, `vmmouse` and `vmhgfs` services, and the Hyper-V `Virtual Machine\Guest\Parameters` key. Host-side keys such as `Oracle\VirtualBox` and the `VBoxDrv` service are left out so a host is not flagged. A key that cannot be opened for any reason, including access denied, counts as absent. It has not been run on a real VM yet.
 
@@ -126,10 +126,12 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Add `--json` output and a non-zero exit code when a VM is detected.
 - [x] Report every hypervisor the macOS hardware model matches (Parallels, QEMU, Xen and Apple Virtualization as well as VirtualBox and VMware).
 - [x] Report every disk marker the Linux parser recognises (QEMU and Hyper-V `Virtual Disk` as well as VirtualBox and VMware).
+- [x] Check the VMware Tools directory and the VirtualBox `VBoxGuest.kext` install paths on macOS guests.
 
 ### Next: macOS support
-- [ ] Test the macOS checks, including the I/O Kit fields, on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
-- [ ] Add a macOS device node check. The VMware Tools process name `vmware-tools-daemon` is already covered.
+- [ ] Test the macOS checks, including the I/O Kit fields and the guest tool install paths, on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
+- [ ] List `/dev` on VMware, VirtualBox and Parallels macOS guests and add a device node check for any guest driver node found.
+- [ ] Find the Parallels Tools install paths on a macOS guest and add them to the guest tool install paths.
 
 ### Next: Linux depth
 - [ ] Test the Linux checks on real VirtualBox, VMware, QEMU/KVM and Hyper-V guests and on bare metal.
