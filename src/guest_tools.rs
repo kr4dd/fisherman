@@ -1,6 +1,7 @@
 // src/guest_tools.rs
 //! Guest tool based VM detection: running helper processes, loaded kernel
-//! modules (Linux) and installed guest drivers (Windows).
+//! modules (Linux), installed guest drivers (Windows) and guest tool install
+//! paths (macOS).
 
 use crate::report::{CheckOutput, Strength};
 use std::collections::BTreeSet;
@@ -60,6 +61,22 @@ const WINDOWS_DRIVERS: [(&str, &str); 7] = [
     ("vmmouse.sys", "VMware"),
     ("vmhgfs.sys", "VMware"),
     ("vmmemctl.sys", "VMware"),
+];
+
+/// Install paths of guest tools on macOS guests: the VMware Tools directory
+/// and the VirtualBox Guest Additions kernel extension, in the standard kext
+/// folder and in the staging folder macOS copies it to. Never add host side
+/// paths (for example anything inside a VMware Fusion or Parallels Desktop
+/// app bundle), they would flag a Mac host as a VM. These paths have not been
+/// checked on a real macOS guest yet.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const MACOS_PATHS: [(&str, &str); 3] = [
+    ("/Library/Application Support/VMware Tools", "VMware"),
+    (
+        "/Library/StagedExtensions/Library/Extensions/VBoxGuest.kext",
+        "VirtualBox",
+    ),
+    ("/Library/Extensions/VBoxGuest.kext", "VirtualBox"),
 ];
 
 /// A guest tool artifact that matched a known hypervisor.
@@ -145,6 +162,24 @@ pub fn scan(processes: &[String], modules: &[String], drivers: &[String]) -> Vec
     found.into_iter().collect()
 }
 
+/// Keep the install paths of the table for which `exists` returns true.
+pub fn scan_paths(
+    table: &[(&str, &'static str)],
+    exists: impl Fn(&str) -> bool,
+) -> Vec<GuestToolFinding> {
+    let mut found = BTreeSet::new();
+    for &(path, product) in table {
+        if exists(path) {
+            found.insert(GuestToolFinding {
+                kind: "install path",
+                name: path.to_string(),
+                product,
+            });
+        }
+    }
+    found.into_iter().collect()
+}
+
 /// Guest tool artifacts are strong evidence, except the virtio kernel modules,
 /// which a KVM host loads as well.
 pub fn strength_of(finding: &GuestToolFinding) -> Strength {
@@ -159,7 +194,7 @@ pub fn strength_of(finding: &GuestToolFinding) -> Strength {
 pub fn build_output(findings: &[GuestToolFinding]) -> CheckOutput {
     let mut out = CheckOutput::new("Checking guest tool processes and drivers");
     if findings.is_empty() {
-        out.note("No guest tool processes or drivers found");
+        out.note("No guest tool processes, drivers or install paths found");
     }
     for f in findings {
         out.vm(
@@ -171,7 +206,7 @@ pub fn build_output(findings: &[GuestToolFinding]) -> CheckOutput {
     out
 }
 
-/// Look for guest tool processes, kernel modules and drivers.
+/// Look for guest tool processes, kernel modules, drivers and install paths.
 pub fn collect_guest_tools() -> CheckOutput {
     let processes = running_processes();
 
@@ -185,7 +220,14 @@ pub fn collect_guest_tools() -> CheckOutput {
     #[cfg(not(target_os = "windows"))]
     let drivers: Vec<String> = Vec::new();
 
-    build_output(&scan(&processes, &modules, &drivers))
+    #[cfg(target_os = "macos")]
+    let paths = scan_paths(&MACOS_PATHS, |p| std::path::Path::new(p).exists());
+    #[cfg(not(target_os = "macos"))]
+    let paths: Vec<GuestToolFinding> = Vec::new();
+
+    let mut findings = scan(&processes, &modules, &drivers);
+    findings.extend(paths);
+    build_output(&findings)
 }
 
 #[cfg(test)]
@@ -319,6 +361,46 @@ mod tests {
         );
     }
 
+    #[test]
+    fn scan_paths_returns_only_existing_paths() {
+        let found = scan_paths(&MACOS_PATHS, |p| p == "/Library/Application Support/VMware Tools");
+        assert_eq!(
+            found,
+            vec![GuestToolFinding {
+                kind: "install path",
+                name: s("/Library/Application Support/VMware Tools"),
+                product: "VMware",
+            }]
+        );
+    }
+
+    #[test]
+    fn scan_paths_with_nothing_present_is_empty() {
+        assert!(scan_paths(&MACOS_PATHS, |_| false).is_empty());
+    }
+
+    #[test]
+    fn scan_paths_with_everything_present_returns_the_whole_table() {
+        assert_eq!(scan_paths(&MACOS_PATHS, |_| true).len(), MACOS_PATHS.len());
+    }
+
+    #[test]
+    fn macos_paths_are_absolute_unique_and_labelled() {
+        let mut seen = HashSet::new();
+        for (path, product) in MACOS_PATHS.iter() {
+            assert!(path.starts_with("/Library/"), "{} must be under /Library", path);
+            assert!(!product.is_empty(), "{} needs a product", path);
+            assert!(seen.insert(*path), "{} is listed twice", path);
+        }
+    }
+
+    #[test]
+    fn macos_paths_skip_host_app_bundles() {
+        for (path, _) in MACOS_PATHS.iter() {
+            assert!(!path.contains(".app/"), "{} is inside an app bundle", path);
+        }
+    }
+
     fn assert_table_is_clean(table: &[(&str, &str)]) {
         let mut seen = HashSet::new();
         for (name, product) in table {
@@ -397,7 +479,7 @@ mod tests {
         assert!(out.findings.is_empty());
         assert_eq!(
             out.notes,
-            vec!["No guest tool processes or drivers found".to_string()]
+            vec!["No guest tool processes, drivers or install paths found".to_string()]
         );
     }
 
@@ -413,5 +495,18 @@ mod tests {
             "Guest tool process \"VBoxService.exe\" indicates VirtualBox"
         );
         assert!(out.notes.is_empty());
+    }
+
+    #[test]
+    fn output_marks_install_paths_as_strong_guest_tool_findings() {
+        let found = scan_paths(&MACOS_PATHS, |p| p == "/Library/Extensions/VBoxGuest.kext");
+        let out = build_output(&found);
+        assert_eq!(out.findings.len(), 1);
+        assert_eq!(out.findings[0].technique, "Guest tools");
+        assert_eq!(out.findings[0].strength, Strength::Strong);
+        assert_eq!(
+            out.findings[0].detail,
+            "Guest tool install path \"/Library/Extensions/VBoxGuest.kext\" indicates VirtualBox"
+        );
     }
 }
