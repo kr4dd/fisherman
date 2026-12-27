@@ -18,6 +18,11 @@ const DISK_MARKERS: [(&str, &str); 5] = [
     ("virtualbox", "VirtualBox"),
 ];
 
+/// Products with their own check (`detect_vbox` and `detect_vmware`). The disk
+/// strings of every other product are reported by the hypervisor check, so no
+/// disk is reported twice.
+const DEDICATED_PRODUCTS: [&str; 2] = ["VirtualBox", "VMware"];
+
 /// Kernel drivers behind paravirtual block devices. Virtio disks (vda, vdb)
 /// expose no SCSI style vendor or model, so they are matched by the driver
 /// that /sys/block/<disk>/device/driver points to.
@@ -53,6 +58,22 @@ pub fn match_disk_driver(link: &str) -> Option<&'static str> {
         .iter()
         .find(|(driver, _)| *driver == name)
         .map(|(_, product)| *product)
+}
+
+/// Disks whose string names a product that has no check of its own (QEMU and
+/// Hyper-V), as (disk string, product).
+pub fn other_disk_matches(disks: &[String]) -> Vec<(String, &'static str)> {
+    disks
+        .iter()
+        .filter_map(|d| {
+            let product = match_disk(d)?;
+            if DEDICATED_PRODUCTS.contains(&product) {
+                None
+            } else {
+                Some((d.trim().to_string(), product))
+            }
+        })
+        .collect()
 }
 
 fn read_trimmed(path: &str) -> Option<String> {
@@ -126,12 +147,14 @@ pub fn build_disk_output(title: &'static str, wanted: &str, disks: &[String]) ->
     out
 }
 
-/// Report the CPU hypervisor flag, `/sys/hypervisor/type` and the paravirtual
-/// disks. The flag and the sysfs type are strong evidence.
+/// Report the CPU hypervisor flag, `/sys/hypervisor/type`, the paravirtual
+/// disks and the disk strings of products without their own check (QEMU and
+/// Hyper-V). The flag and the sysfs type are strong evidence.
 pub fn build_hypervisor_output(
     flag: bool,
     sys_type: Option<&str>,
     paravirtual: &[(String, &'static str)],
+    disks: &[String],
 ) -> CheckOutput {
     let mut out = CheckOutput::new("Checking hypervisor based on CPUID");
 
@@ -166,6 +189,18 @@ pub fn build_hypervisor_output(
             ),
         );
     }
+
+    let others = other_disk_matches(disks);
+    if others.is_empty() {
+        out.note("No QEMU or Hyper-V marker in disk vendor or model strings");
+    }
+    for (disk, product) in &others {
+        out.vm(
+            DISK_TECHNIQUE,
+            Strength::Medium,
+            format!("Disk \"{}\" indicates {}", disk, product),
+        );
+    }
     out
 }
 
@@ -182,14 +217,19 @@ pub fn detect_vmware_usage() -> CheckOutput {
 }
 
 /// Detect a hypervisor through the `hypervisor` CPU flag and `/sys/hypervisor/type`,
-/// and report paravirtual (virtio) disks.
+/// and report paravirtual (virtio), QEMU and Hyper-V disks.
 pub fn detect_hypervisor_based_on_cpuid() -> CheckOutput {
     let flag = fs::read_to_string("/proc/cpuinfo")
         .map(|c| has_hypervisor_flag(&c))
         .unwrap_or(false);
     let sys_type = read_trimmed("/sys/hypervisor/type").filter(|t| !t.is_empty());
 
-    build_hypervisor_output(flag, sys_type.as_deref(), &paravirtual_disks())
+    build_hypervisor_output(
+        flag,
+        sys_type.as_deref(),
+        &paravirtual_disks(),
+        &disk_strings(),
+    )
 }
 
 #[cfg(test)]
@@ -268,6 +308,13 @@ mod tests {
     }
 
     #[test]
+    fn dedicated_products_are_known_marker_products() {
+        for product in DEDICATED_PRODUCTS {
+            assert!(DISK_MARKERS.iter().any(|(_, p)| *p == product));
+        }
+    }
+
+    #[test]
     fn driver_table_is_lowercase_and_labelled() {
         for (driver, product) in DISK_DRIVERS.iter() {
             assert_eq!(*driver, driver.to_lowercase());
@@ -278,6 +325,24 @@ mod tests {
 
     fn disks(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn other_disk_matches_skip_dedicated_products_and_physical_disks() {
+        let list = disks(&[
+            "ATA VBOX HARDDISK",
+            "VMware Virtual disk",
+            "QEMU QEMU HARDDISK",
+            "Msft Virtual Disk",
+            "ATA Samsung SSD 860",
+        ]);
+        assert_eq!(
+            other_disk_matches(&list),
+            vec![
+                ("QEMU QEMU HARDDISK".to_string(), "QEMU"),
+                ("Msft Virtual Disk".to_string(), "Microsoft Hyper-V"),
+            ]
+        );
     }
 
     #[test]
@@ -307,7 +372,7 @@ mod tests {
 
     #[test]
     fn hypervisor_output_reports_the_flag_and_sysfs_type_as_strong() {
-        let out = build_hypervisor_output(true, Some("xen"), &[]);
+        let out = build_hypervisor_output(true, Some("xen"), &[], &[]);
         assert_eq!(out.findings.len(), 2);
         assert!(out
             .findings
@@ -319,22 +384,25 @@ mod tests {
         );
         assert_eq!(
             out.notes,
-            vec!["No paravirtual disk driver behind /sys/block devices".to_string()]
+            vec![
+                "No paravirtual disk driver behind /sys/block devices".to_string(),
+                "No QEMU or Hyper-V marker in disk vendor or model strings".to_string(),
+            ]
         );
     }
 
     #[test]
     fn hypervisor_output_on_bare_metal_has_only_notes() {
-        let out = build_hypervisor_output(false, None, &[]);
+        let out = build_hypervisor_output(false, None, &[], &disks(&["ATA Samsung SSD 860"]));
         assert!(out.findings.is_empty());
-        assert_eq!(out.notes.len(), 2);
+        assert_eq!(out.notes.len(), 3);
         assert!(out.notes[0].contains("No hypervisor flag"));
     }
 
     #[test]
     fn hypervisor_output_reports_paravirtual_disks_as_medium_disk_findings() {
         let paravirtual = vec![("vda".to_string(), "QEMU/KVM (virtio)")];
-        let out = build_hypervisor_output(false, None, &paravirtual);
+        let out = build_hypervisor_output(false, None, &paravirtual, &[]);
         assert_eq!(out.findings.len(), 1);
         assert_eq!(out.findings[0].technique, "Disk model");
         assert_eq!(out.findings[0].strength, Strength::Medium);
@@ -342,5 +410,28 @@ mod tests {
             out.findings[0].detail,
             "Disk \"vda\" uses a paravirtual driver that indicates QEMU/KVM (virtio)"
         );
+    }
+
+    #[test]
+    fn hypervisor_output_reports_qemu_and_hyper_v_disk_strings() {
+        let list = disks(&["ATA VBOX HARDDISK", "QEMU QEMU HARDDISK", "Msft Virtual Disk"]);
+        let out = build_hypervisor_output(false, None, &[], &list);
+        assert_eq!(out.findings.len(), 2);
+        assert!(out
+            .findings
+            .iter()
+            .all(|f| f.technique == "Disk model" && f.strength == Strength::Medium));
+        assert_eq!(
+            out.findings[0].detail,
+            "Disk \"QEMU QEMU HARDDISK\" indicates QEMU"
+        );
+        assert_eq!(
+            out.findings[1].detail,
+            "Disk \"Msft Virtual Disk\" indicates Microsoft Hyper-V"
+        );
+        assert!(!out
+            .notes
+            .iter()
+            .any(|n| n.contains("No QEMU or Hyper-V marker")));
     }
 }
