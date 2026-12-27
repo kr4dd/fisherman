@@ -124,15 +124,15 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Disk size check on the largest fixed disk, skipping removable drives.
 - [x] Give each finding a strength, add up one score per technique and print an overall verdict.
 - [x] Add `--json` output and a non-zero exit code when a VM is detected.
+- [x] Report every hypervisor the macOS hardware model matches (Parallels, QEMU, Xen and Apple Virtualization as well as VirtualBox and VMware).
+- [x] Report every disk marker the Linux parser recognises (QEMU and Hyper-V `Virtual Disk` as well as VirtualBox and VMware).
 
 ### Next: macOS support
 - [ ] Test the macOS checks, including the I/O Kit fields, on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
 - [ ] Add a macOS device node check. The VMware Tools process name `vmware-tools-daemon` is already covered.
-- [ ] Report every hypervisor the macOS hardware model matches, not only VirtualBox and VMware.
 
 ### Next: Linux depth
 - [ ] Test the Linux checks on real VirtualBox, VMware, QEMU/KVM and Hyper-V guests and on bare metal.
-- [ ] Report every disk marker the Linux parser recognises (QEMU and Hyper-V `Virtual Disk` as well), not only VirtualBox and VMware.
 - [ ] Test the container check in Docker, Podman, LXC and Kubernetes containers, and on a host without systemd.
 - [ ] Check the new DMI fields and cloud markers on real EC2, GCE, DigitalOcean, OpenStack and Azure instances.
 - [ ] Check NVMe `model` files on real NVMe guests and cloud NVMe disks (EBS, Google Persistent Disk, Azure).
