@@ -1,4 +1,5 @@
 // src/macos/mod.rs
+#[allow(clippy::module_inception)]
 pub mod macos;
 
 use crate::report::CheckOutput;
@@ -9,6 +10,12 @@ pub struct MacOSStrategy;
 impl MacOSStrategy {
     pub fn new() -> Self {
         Self
+    }
+}
+
+impl Default for MacOSStrategy {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

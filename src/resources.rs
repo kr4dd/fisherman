@@ -262,9 +262,9 @@ mod tests {
 
     #[test]
     fn thresholds_are_sane() {
-        assert!(MIN_CPUS >= 2);
-        assert!(MIN_RAM_BYTES >= 2 * GIB && MIN_RAM_BYTES < 4 * GIB);
-        assert!(MIN_DISK_BYTES >= 20 * GIB);
+        const { assert!(MIN_CPUS >= 2) };
+        const { assert!(MIN_RAM_BYTES >= 2 * GIB && MIN_RAM_BYTES < 4 * GIB) };
+        const { assert!(MIN_DISK_BYTES >= 20 * GIB) };
     }
 
     #[test]
@@ -282,14 +282,23 @@ mod tests {
     fn output_for_a_typical_desktop_has_only_notes() {
         let out = build_output(8, 16 * GIB, &big_disk());
         assert!(out.findings.is_empty());
-        assert!(out.notes.iter().any(|n| n.contains("above the low-resource")));
-        assert!(out.notes.iter().any(|n| n.contains("Largest fixed disk: 500.0 GiB")));
+        assert!(out
+            .notes
+            .iter()
+            .any(|n| n.contains("above the low-resource")));
+        assert!(out
+            .notes
+            .iter()
+            .any(|n| n.contains("Largest fixed disk: 500.0 GiB")));
     }
 
     #[test]
     fn output_without_disk_data_says_so() {
         let out = build_output(8, 16 * GIB, &[]);
         assert!(out.findings.is_empty());
-        assert!(out.notes.iter().any(|n| n.contains("No fixed disk size available")));
+        assert!(out
+            .notes
+            .iter()
+            .any(|n| n.contains("No fixed disk size available")));
     }
 }

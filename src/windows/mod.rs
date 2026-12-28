@@ -1,4 +1,5 @@
 // src/windows/mod.rs
+#[allow(clippy::module_inception)]
 pub mod windows;
 
 use crate::report::CheckOutput;
@@ -11,6 +12,12 @@ pub struct WindowsStrategy;
 impl WindowsStrategy {
     pub fn new() -> Self {
         Self
+    }
+}
+
+impl Default for WindowsStrategy {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -27,7 +34,6 @@ impl OSStrategy for WindowsStrategy {
         windows::detect_hypervisor_based_on_cpuid()
     }
 }
-
 
 pub fn find_running_processes(process_names: Vec<&str>) -> Vec<String> {
     let mut system = System::new_all();

@@ -66,6 +66,9 @@ pub fn describe(id: &[u8; 12]) -> String {
 
 /// Read CPUID leaf 1 and, if the hypervisor bit is set, leaf 0x40000000.
 #[cfg(target_arch = "x86_64")]
+// `__cpuid` is a safe function on recent Rust and an unsafe one on older
+// toolchains, so the unsafe blocks stay and the lint is silenced.
+#[allow(unused_unsafe)]
 pub fn probe() -> Probe {
     use std::arch::x86_64::__cpuid;
 
