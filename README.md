@@ -103,6 +103,10 @@ The Linux check reads the `hypervisor` flag from the `flags` (x86) or `Features`
 
 The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and the VMM flag in `machdep.cpu.features`, and matches `hw.model` and the `IOPlatformExpertDevice` entry against markers for VMware, VirtualBox, Parallels, QEMU, Xen and Apple's Virtualization framework (`VirtualMac`, `Apple Virtual Machine` and the board ID `VMA2MACOSAP`). The short `xen` marker only matches as a whole word. macOS has no SMBIOS tables, so the DMI step reads the `IOPlatformExpertDevice` properties `board-id`, `model`, `manufacturer` and `product-name` and every `USB Vendor Name` from `IOUSBHostDevice`, and reports hypervisor names in them. It also notes an empty or `0` `IOPlatformSerialNumber`, a placeholder some hypervisors use; this is weak evidence because it is not tied to a named product. A USB device whose vendor string names a hypervisor can also appear on a host that has such software installed. It has not been run on a real Mac or Mac VM yet.
 
+## Continuous integration
+
+The CI jobs and the places where their coverage falls short are listed in [docs/CI.md](docs/CI.md).
+
 ## Roadmap
 
 ### Done
@@ -127,6 +131,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Report every hypervisor the macOS hardware model matches (Parallels, QEMU, Xen and Apple Virtualization as well as VirtualBox and VMware).
 - [x] Report every disk marker the Linux parser recognises (QEMU and Hyper-V `Virtual Disk` as well as VirtualBox and VMware).
 - [x] Check the VMware Tools directory and the VirtualBox `VBoxGuest.kext` install paths on macOS guests.
+- [x] Document where the CI checks fall short of a full `cargo test` run on every OS in [docs/CI.md](docs/CI.md).
 
 ### Next: macOS support
 - [ ] Test the macOS checks, including the I/O Kit fields and the guest tool install paths, on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
@@ -150,7 +155,6 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 ### Later: testing and quality
 - [ ] Run the checks on real VirtualBox, VMware, Hyper-V and QEMU guests and on bare metal, then record the false-positive rate, including the 100 GiB disk threshold.
 - [ ] Add sample-data tests that feed captured DMI, `/proc` and registry output through the parsers.
-- [ ] Track where the CI checks fall short of a full `cargo test` run on every OS.
 
 ### Ideas
 - Hypervisor-specific traits such as the CPUID hypervisor vendor string and timing under load.
