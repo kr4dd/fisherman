@@ -176,7 +176,9 @@ impl Report {
     }
 
     pub fn container_findings(&self) -> usize {
-        self.findings().filter(|f| f.kind == Kind::Container).count()
+        self.findings()
+            .filter(|f| f.kind == Kind::Container)
+            .count()
     }
 
     /// Human readable output in the style of the old per-check printing.
@@ -188,7 +190,13 @@ impl Report {
                 let _ = writeln!(out, "[*] {}", note);
             }
             for f in &check.findings {
-                let _ = writeln!(out, "[*] {} ({}): {}", f.technique, f.strength.label(), f.detail);
+                let _ = writeln!(
+                    out,
+                    "[*] {} ({}): {}",
+                    f.technique,
+                    f.strength.label(),
+                    f.detail
+                );
             }
             out.push('\n');
         }
@@ -309,14 +317,20 @@ mod tests {
 
     #[test]
     fn two_weak_techniques_are_only_suspicious() {
-        let r = report_with(&[("Low resources", Strength::Weak), ("Placeholder serial", Strength::Weak)]);
+        let r = report_with(&[
+            ("Low resources", Strength::Weak),
+            ("Placeholder serial", Strength::Weak),
+        ]);
         assert_eq!(r.score(), 2);
         assert_eq!(r.verdict(), Verdict::Suspicious);
     }
 
     #[test]
     fn two_medium_techniques_are_detected() {
-        let r = report_with(&[("MAC prefix", Strength::Medium), ("CPUID timing", Strength::Medium)]);
+        let r = report_with(&[
+            ("MAC prefix", Strength::Medium),
+            ("CPUID timing", Strength::Medium),
+        ]);
         assert_eq!(r.score(), 6);
         assert_eq!(r.verdict(), Verdict::Detected);
     }
@@ -363,7 +377,11 @@ mod tests {
     fn text_output_keeps_titles_notes_and_verdict() {
         let mut check = CheckOutput::new("Checking DMI");
         check.note("No VM markers found");
-        check.vm("DMI", Strength::Strong, "sys_vendor = \"QEMU\" indicates QEMU");
+        check.vm(
+            "DMI",
+            Strength::Strong,
+            "sys_vendor = \"QEMU\" indicates QEMU",
+        );
         let mut r = Report::new();
         r.push(check);
         let text = r.render_text();

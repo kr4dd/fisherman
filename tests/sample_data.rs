@@ -73,15 +73,30 @@ fn dell_laptop_has_no_dmi_findings() {
 
 #[test]
 fn cgroup_samples_classify_as_expected() {
-    assert_eq!(classify_cgroup(include_str!("fixtures/cgroup_docker_v1.txt")), Some("Docker"));
-    assert_eq!(classify_cgroup(include_str!("fixtures/cgroup_k8s_v1.txt")), Some("Kubernetes"));
-    assert_eq!(classify_cgroup(include_str!("fixtures/cgroup_podman_v2.txt")), Some("Podman"));
-    assert_eq!(classify_cgroup(include_str!("fixtures/cgroup_host.txt")), None);
+    assert_eq!(
+        classify_cgroup(include_str!("fixtures/cgroup_docker_v1.txt")),
+        Some("Docker")
+    );
+    assert_eq!(
+        classify_cgroup(include_str!("fixtures/cgroup_k8s_v1.txt")),
+        Some("Kubernetes")
+    );
+    assert_eq!(
+        classify_cgroup(include_str!("fixtures/cgroup_podman_v2.txt")),
+        Some("Podman")
+    );
+    assert_eq!(
+        classify_cgroup(include_str!("fixtures/cgroup_host.txt")),
+        None
+    );
 }
 
 #[test]
 fn private_cgroup_namespace_is_a_known_miss() {
-    assert_eq!(classify_cgroup(include_str!("fixtures/cgroup_v2_private_ns.txt")), None);
+    assert_eq!(
+        classify_cgroup(include_str!("fixtures/cgroup_v2_private_ns.txt")),
+        None
+    );
 }
 
 #[test]
@@ -104,12 +119,16 @@ fn lxc_environ_block_yields_the_container_value() {
 
 #[test]
 fn kvm_guest_cpuinfo_has_the_hypervisor_flag() {
-    assert!(has_hypervisor_flag(include_str!("fixtures/cpuinfo_kvm.txt")));
+    assert!(has_hypervisor_flag(include_str!(
+        "fixtures/cpuinfo_kvm.txt"
+    )));
 }
 
 #[test]
 fn bare_metal_cpuinfo_with_vmx_has_no_hypervisor_flag() {
-    assert!(!has_hypervisor_flag(include_str!("fixtures/cpuinfo_bare_metal.txt")));
+    assert!(!has_hypervisor_flag(include_str!(
+        "fixtures/cpuinfo_bare_metal.txt"
+    )));
 }
 
 #[test]

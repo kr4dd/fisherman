@@ -18,14 +18,20 @@ pub const KEYS: [(&str, &str); 14] = [
     (r"HARDWARE\ACPI\RSDT\VBOX__", "VirtualBox"),
     (r"SYSTEM\CurrentControlSet\Services\VBoxGuest", "VirtualBox"),
     (r"SYSTEM\CurrentControlSet\Services\VBoxMouse", "VirtualBox"),
-    (r"SYSTEM\CurrentControlSet\Services\VBoxService", "VirtualBox"),
+    (
+        r"SYSTEM\CurrentControlSet\Services\VBoxService",
+        "VirtualBox",
+    ),
     (r"SYSTEM\CurrentControlSet\Services\VBoxSF", "VirtualBox"),
     (r"SYSTEM\CurrentControlSet\Services\VBoxVideo", "VirtualBox"),
     (r"SOFTWARE\VMware, Inc.\VMware Tools", "VMware"),
     (r"SYSTEM\CurrentControlSet\Services\vmci", "VMware"),
     (r"SYSTEM\CurrentControlSet\Services\vmmouse", "VMware"),
     (r"SYSTEM\CurrentControlSet\Services\vmhgfs", "VMware"),
-    (r"SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters", "Microsoft Hyper-V"),
+    (
+        r"SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters",
+        "Microsoft Hyper-V",
+    ),
 ];
 
 /// A registry key that exists on this machine and belongs to a hypervisor.
@@ -126,7 +132,10 @@ mod tests {
     fn output_without_findings_has_a_note_and_no_findings() {
         let out = build_output(&[]);
         assert!(out.findings.is_empty());
-        assert_eq!(out.notes, vec!["No hypervisor registry keys found".to_string()]);
+        assert_eq!(
+            out.notes,
+            vec!["No hypervisor registry keys found".to_string()]
+        );
     }
 
     #[test]

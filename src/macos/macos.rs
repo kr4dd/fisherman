@@ -56,7 +56,9 @@ pub fn parse_flag(output: &str) -> Option<bool> {
 
 /// True if the `machdep.cpu.features` list contains the VMM (hypervisor) flag.
 pub fn has_vmm_feature(features: &str) -> bool {
-    features.split_whitespace().any(|f| f.eq_ignore_ascii_case("VMM"))
+    features
+        .split_whitespace()
+        .any(|f| f.eq_ignore_ascii_case("VMM"))
 }
 
 /// True if `needle` appears in `haystack` with no letter or digit on either side.
@@ -64,8 +66,7 @@ fn contains_word(haystack: &str, needle: &str) -> bool {
     haystack.match_indices(needle).any(|(start, _)| {
         let before = haystack[..start].chars().next_back();
         let after = haystack[start + needle.len()..].chars().next();
-        !before.is_some_and(|c| c.is_alphanumeric())
-            && !after.is_some_and(|c| c.is_alphanumeric())
+        !before.is_some_and(|c| c.is_alphanumeric()) && !after.is_some_and(|c| c.is_alphanumeric())
     })
 }
 
@@ -269,7 +270,10 @@ pub fn build_platform_output(platform: Option<&str>, usb: Option<&str>) -> Check
         out.vm(
             DMI_TECHNIQUE,
             strength,
-            format!("I/O Kit {} = \"{}\" indicates {}", f.field, f.value, f.product),
+            format!(
+                "I/O Kit {} = \"{}\" indicates {}",
+                f.field, f.value, f.product
+            ),
         );
     }
     if placeholder {
@@ -364,7 +368,10 @@ mod tests {
         assert_eq!(match_marker("VMware7,1"), Some("VMware"));
         assert_eq!(match_marker("Parallels-ARM"), Some("Parallels"));
         assert_eq!(match_marker("VirtualMac2,1"), Some("Apple Virtualization"));
-        assert_eq!(match_marker("\"manufacturer\" = <\"innotek GmbH\">"), Some("VirtualBox"));
+        assert_eq!(
+            match_marker("\"manufacturer\" = <\"innotek GmbH\">"),
+            Some("VirtualBox")
+        );
     }
 
     #[test]
@@ -468,8 +475,9 @@ mod tests {
         assert!(other.findings.is_empty());
         assert_eq!(
             other.notes,
-            vec!["No VirtualBox marker in the hardware model or I/O Kit platform device"
-                .to_string()]
+            vec![
+                "No VirtualBox marker in the hardware model or I/O Kit platform device".to_string()
+            ]
         );
 
         let none = build_product_output("t", "VMware", None);
@@ -532,7 +540,10 @@ mod tests {
     fn platform_output_without_ioreg_data_says_not_available() {
         let out = build_platform_output(None, None);
         assert!(out.findings.is_empty());
-        assert_eq!(out.notes, vec!["I/O Kit information not available".to_string()]);
+        assert_eq!(
+            out.notes,
+            vec!["I/O Kit information not available".to_string()]
+        );
     }
 
     #[test]

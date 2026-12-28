@@ -232,7 +232,10 @@ mod tests {
         let interfaces = vec![("eth0".to_string(), [0x3C, 0x52, 0x82, 0x01, 0x02, 0x03])];
         let out = build_output(&interfaces);
         assert!(out.findings.is_empty());
-        assert_eq!(out.notes, vec!["No hypervisor MAC prefixes found".to_string()]);
+        assert_eq!(
+            out.notes,
+            vec!["No hypervisor MAC prefixes found".to_string()]
+        );
     }
 
     #[test]
