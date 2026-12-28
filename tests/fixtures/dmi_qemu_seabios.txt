@@ -1,0 +1,9 @@
+sys_vendor=QEMU
+product_name=Standard PC (i440FX + PIIX, 1996)
+product_version=pc-i440fx-8.2
+board_vendor=QEMU
+board_name=Standard PC (i440FX + PIIX, 1996)
+bios_vendor=SeaBIOS
+bios_version=rel-1.16.3-0-ga6ed6b701f0a-prebuilt.qemu.org
+chassis_vendor=QEMU
+chassis_asset_tag=

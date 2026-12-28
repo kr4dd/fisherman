@@ -1,0 +1,9 @@
+sys_vendor=VMware, Inc.
+product_name=VMware Virtual Platform
+product_version=None
+board_vendor=Intel Corporation
+board_name=440BX Desktop Reference Platform
+bios_vendor=Phoenix Technologies LTD
+bios_version=6.00
+chassis_vendor=No Enclosure
+chassis_asset_tag=No Asset Tag
