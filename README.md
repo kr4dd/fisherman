@@ -14,11 +14,37 @@ mingw-w64
 ## Usage
 
 ```bash
-cargo run --release            # text report
-cargo run --release -- --json  # JSON report
+cargo run --release                              # text report, every check
+cargo run --release -- --json                    # JSON report
+cargo run --release -- --list                    # list the check names
+cargo run --release -- --only dmi,mac            # run only these checks
+cargo run --release -- --skip timing,resources   # run everything except these
 ```
 
-Every check runs and the results are combined into one verdict. The exit code is `1` when the verdict is Detected and `0` otherwise, so scripts can branch on it. An unknown argument exits with `2`. `--help` prints the usage.
+Every check runs by default and the results are combined into one verdict. The exit code is `1` when the verdict is Detected and `0` otherwise, so scripts can branch on it. A usage error exits with `2`. `--help` prints the usage.
+
+### Selecting checks
+
+`--only` takes a comma-separated list of check names and runs just those. `--skip` runs every check except the listed ones. Both can be repeated, accept `--only=a,b`, ignore case and combine with `--json`. If both are given, `--skip` is applied after `--only`.
+
+An unknown name, an empty name, a missing list or a selection that leaves no check all exit with `2`. The score, verdict and exit code cover the selected checks only, so a partial run cannot show more than the checks you chose. A partial text report adds a `=== Checks: ... ===` line under the header, and the JSON report lists only the checks that ran.
+
+| Name | Check |
+|---|---|
+| `vbox` | VirtualBox markers specific to the OS |
+| `vmware` | VMware markers specific to the OS |
+| `hypervisor` | CPUID hypervisor flag and vendor, plus OS hypervisor signals |
+| `timing` | CPUID latency (VM exit timing) |
+| `dmi` | DMI/SMBIOS firmware strings (I/O Kit fields on macOS) |
+| `mac` | MAC address prefixes of known hypervisors |
+| `guest-tools` | Guest tool processes, modules, drivers and install paths |
+| `devices` | Hypervisor device nodes |
+| `registry` | Guest tool registry keys (Windows) |
+| `windows-hardware` | Virtual disk and adapter names (Windows) |
+| `container` | Container indicators (Linux) |
+| `resources` | Low CPU count, RAM and disk size |
+
+The names select checks, not scoring techniques. One check can report findings for more than one technique, and the findings in the report show which technique each counts towards.
 
 ## Scoring and verdict
 
@@ -124,6 +150,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Disk size check on the largest fixed disk, skipping removable drives.
 - [x] Give each finding a strength, add up one score per technique and print an overall verdict.
 - [x] Add `--json` output and a non-zero exit code when a VM is detected.
+- [x] Add `--only`, `--skip` and `--list` to run or skip individual checks.
 - [x] Report every hypervisor the macOS hardware model matches (Parallels, QEMU, Xen and Apple Virtualization as well as VirtualBox and VMware).
 - [x] Report every disk marker the Linux parser recognises (QEMU and Hyper-V `Virtual Disk` as well as VirtualBox and VMware).
 - [x] Check the VMware Tools directory and the VirtualBox `VBoxGuest.kext` install paths on macOS guests.
@@ -145,7 +172,6 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 
 ### Later: scoring and output
 - [ ] Tune the strengths and the 5-point threshold against the false-positive rate recorded on real machines.
-- [ ] Add a flag to run a single technique, or to skip the slow ones.
 
 ### Later: testing and quality
 - [ ] Run the checks on real VirtualBox, VMware, Hyper-V and QEMU guests and on bare metal, then record the false-positive rate, including the 100 GiB disk threshold.
