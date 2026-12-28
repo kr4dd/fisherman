@@ -1,0 +1,9 @@
+sys_vendor=Microsoft Corporation
+product_name=Virtual Machine
+product_version=Hyper-V UEFI Release v4.1
+board_vendor=Microsoft Corporation
+board_name=Virtual Machine
+bios_vendor=Microsoft Corporation
+bios_version=Hyper-V UEFI Release v4.1
+chassis_vendor=Microsoft Corporation
+chassis_asset_tag=7783-7084-3265-9085-8269-3286-77

@@ -1,0 +1,10 @@
+sys_vendor=Dell Inc.
+product_name=XPS 13 9310
+product_version=
+product_family=XPS
+board_vendor=Dell Inc.
+board_name=0F7XM2
+bios_vendor=Dell Inc.
+bios_version=3.2.1
+chassis_vendor=Dell Inc.
+chassis_asset_tag=
