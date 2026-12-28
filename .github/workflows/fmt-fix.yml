@@ -1,0 +1,30 @@
+name: fmt-fix (temporary)
+
+on:
+  push:
+    branches: [ci/lint-non-blocking]
+
+permissions:
+  contents: write
+
+jobs:
+  fmt:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Apply rustfmt
+        run: cargo fmt --all
+      - name: Commit and push formatting
+        run: |
+          if git diff --quiet; then
+            echo "Nothing to format"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Apply cargo fmt"
+          git push

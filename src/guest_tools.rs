@@ -146,17 +146,29 @@ pub fn scan(processes: &[String], modules: &[String], drivers: &[String]) -> Vec
     let mut found = BTreeSet::new();
     for n in processes {
         if let Some(product) = match_process(n) {
-            found.insert(GuestToolFinding { kind: "process", name: n.clone(), product });
+            found.insert(GuestToolFinding {
+                kind: "process",
+                name: n.clone(),
+                product,
+            });
         }
     }
     for n in modules {
         if let Some(product) = match_module(n) {
-            found.insert(GuestToolFinding { kind: "kernel module", name: n.clone(), product });
+            found.insert(GuestToolFinding {
+                kind: "kernel module",
+                name: n.clone(),
+                product,
+            });
         }
     }
     for n in drivers {
         if let Some(product) = match_driver(n) {
-            found.insert(GuestToolFinding { kind: "driver", name: n.clone(), product });
+            found.insert(GuestToolFinding {
+                kind: "driver",
+                name: n.clone(),
+                product,
+            });
         }
     }
     found.into_iter().collect()
@@ -200,7 +212,10 @@ pub fn build_output(findings: &[GuestToolFinding]) -> CheckOutput {
         out.vm(
             "Guest tools",
             strength_of(f),
-            format!("Guest tool {} \"{}\" indicates {}", f.kind, f.name, f.product),
+            format!(
+                "Guest tool {} \"{}\" indicates {}",
+                f.kind, f.name, f.product
+            ),
         );
     }
     out
@@ -363,7 +378,9 @@ mod tests {
 
     #[test]
     fn scan_paths_returns_only_existing_paths() {
-        let found = scan_paths(&MACOS_PATHS, |p| p == "/Library/Application Support/VMware Tools");
+        let found = scan_paths(&MACOS_PATHS, |p| {
+            p == "/Library/Application Support/VMware Tools"
+        });
         assert_eq!(
             found,
             vec![GuestToolFinding {
@@ -388,7 +405,11 @@ mod tests {
     fn macos_paths_are_absolute_unique_and_labelled() {
         let mut seen = HashSet::new();
         for (path, product) in MACOS_PATHS.iter() {
-            assert!(path.starts_with("/Library/"), "{} must be under /Library", path);
+            assert!(
+                path.starts_with("/Library/"),
+                "{} must be under /Library",
+                path
+            );
             assert!(!product.is_empty(), "{} needs a product", path);
             assert!(seen.insert(*path), "{} is listed twice", path);
         }

@@ -14,18 +14,54 @@ pub struct Check {
 
 /// Every check, in the order `OSContext::run` executes them.
 pub const CHECKS: [Check; 12] = [
-    Check { name: "vbox", description: "VirtualBox markers specific to the OS" },
-    Check { name: "vmware", description: "VMware markers specific to the OS" },
-    Check { name: "hypervisor", description: "CPUID hypervisor flag and vendor, plus OS hypervisor signals" },
-    Check { name: "timing", description: "CPUID latency (VM exit timing)" },
-    Check { name: "dmi", description: "DMI/SMBIOS firmware strings (I/O Kit fields on macOS)" },
-    Check { name: "mac", description: "MAC address prefixes of known hypervisors" },
-    Check { name: "guest-tools", description: "Guest tool processes, modules, drivers and install paths" },
-    Check { name: "devices", description: "Hypervisor device nodes" },
-    Check { name: "registry", description: "Guest tool registry keys (Windows)" },
-    Check { name: "windows-hardware", description: "Virtual disk and adapter names (Windows)" },
-    Check { name: "container", description: "Container indicators (Linux)" },
-    Check { name: "resources", description: "Low CPU count, RAM and disk size" },
+    Check {
+        name: "vbox",
+        description: "VirtualBox markers specific to the OS",
+    },
+    Check {
+        name: "vmware",
+        description: "VMware markers specific to the OS",
+    },
+    Check {
+        name: "hypervisor",
+        description: "CPUID hypervisor flag and vendor, plus OS hypervisor signals",
+    },
+    Check {
+        name: "timing",
+        description: "CPUID latency (VM exit timing)",
+    },
+    Check {
+        name: "dmi",
+        description: "DMI/SMBIOS firmware strings (I/O Kit fields on macOS)",
+    },
+    Check {
+        name: "mac",
+        description: "MAC address prefixes of known hypervisors",
+    },
+    Check {
+        name: "guest-tools",
+        description: "Guest tool processes, modules, drivers and install paths",
+    },
+    Check {
+        name: "devices",
+        description: "Hypervisor device nodes",
+    },
+    Check {
+        name: "registry",
+        description: "Guest tool registry keys (Windows)",
+    },
+    Check {
+        name: "windows-hardware",
+        description: "Virtual disk and adapter names (Windows)",
+    },
+    Check {
+        name: "container",
+        description: "Container indicators (Linux)",
+    },
+    Check {
+        name: "resources",
+        description: "Low CPU count, RAM and disk size",
+    },
 ];
 
 pub const USAGE: &str = "Usage: fisherman [--json] [--only CHECKS] [--skip CHECKS] [--list]\n\n  --json         print the report as JSON\n  --only CHECKS  run only these checks (comma separated names)\n  --skip CHECKS  run every check except these\n  --list         list the check names\n  -h, --help     show this help\n\nThe exit code is 1 when a virtual machine is detected, 0 when not and 2 on a usage error. With --only or --skip the verdict covers the selected checks only.";

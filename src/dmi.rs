@@ -71,8 +71,7 @@ fn contains_word(haystack: &str, needle: &str) -> bool {
     haystack.match_indices(needle).any(|(start, _)| {
         let before = haystack[..start].chars().next_back();
         let after = haystack[start + needle.len()..].chars().next();
-        !before.map_or(false, |c| c.is_alphanumeric())
-            && !after.map_or(false, |c| c.is_alphanumeric())
+        !before.is_some_and(|c| c.is_alphanumeric()) && !after.is_some_and(|c| c.is_alphanumeric())
     })
 }
 
@@ -310,7 +309,10 @@ mod tests {
         let fields = vec![("sys_vendor".to_string(), "Dell Inc.".to_string())];
         let out = build_output(&fields);
         assert!(out.findings.is_empty());
-        assert_eq!(out.notes, vec!["No VM markers found in DMI strings".to_string()]);
+        assert_eq!(
+            out.notes,
+            vec!["No VM markers found in DMI strings".to_string()]
+        );
     }
 
     #[test]

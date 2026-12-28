@@ -49,7 +49,10 @@ fn scan(names: &[String], patterns: &[(&'static str, &'static str)]) -> Vec<Hard
             patterns
                 .iter()
                 .find(|(pat, _)| norm.contains(pat))
-                .map(|(_, product)| HardwareFinding { name: name.clone(), product })
+                .map(|(_, product)| HardwareFinding {
+                    name: name.clone(),
+                    product,
+                })
         })
         .collect()
 }
@@ -154,12 +157,18 @@ mod tests {
             "Disk&Ven_Msft&Prod_Virtual_Disk",
         ]));
         let products: Vec<&str> = f.iter().map(|x| x.product).collect();
-        assert_eq!(products, vec!["QEMU/KVM", "QEMU/KVM (virtio)", "Microsoft Hyper-V"]);
+        assert_eq!(
+            products,
+            vec!["QEMU/KVM", "QEMU/KVM (virtio)", "Microsoft Hyper-V"]
+        );
     }
 
     #[test]
     fn finds_guest_adapters() {
-        let f = scan_adapters(&v(&["Red Hat VirtIO Ethernet Adapter", "vmxnet3 Ethernet Adapter"]));
+        let f = scan_adapters(&v(&[
+            "Red Hat VirtIO Ethernet Adapter",
+            "vmxnet3 Ethernet Adapter",
+        ]));
         assert_eq!(f.len(), 2);
     }
 

@@ -2,7 +2,6 @@
 use crate::report::CheckOutput;
 
 pub trait OSStrategy {
-
     /// Virtual environment techniques detection
     fn detect_vbox(&self) -> CheckOutput;
     fn detect_vmware(&self) -> CheckOutput;

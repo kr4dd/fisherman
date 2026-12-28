@@ -106,7 +106,10 @@ mod tests {
         let found = scan(&LINUX_PATHS, |p| p == "/dev/vboxguest");
         assert_eq!(
             found,
-            vec![DeviceFinding { path: "/dev/vboxguest", product: "VirtualBox" }]
+            vec![DeviceFinding {
+                path: "/dev/vboxguest",
+                product: "VirtualBox"
+            }]
         );
     }
 
@@ -119,7 +122,10 @@ mod tests {
     #[test]
     fn scan_with_everything_present_returns_whole_table() {
         assert_eq!(scan(&LINUX_PATHS, |_| true).len(), LINUX_PATHS.len());
-        assert_eq!(scan(&WINDOWS_DEVICES, |_| true).len(), WINDOWS_DEVICES.len());
+        assert_eq!(
+            scan(&WINDOWS_DEVICES, |_| true).len(),
+            WINDOWS_DEVICES.len()
+        );
     }
 
     #[test]
@@ -136,7 +142,11 @@ mod tests {
     fn windows_devices_use_the_dos_device_prefix_and_are_unique() {
         let mut seen = HashSet::new();
         for (path, product) in WINDOWS_DEVICES.iter() {
-            assert!(path.starts_with(r"\\.\"), "{} needs the \\\\.\\ prefix", path);
+            assert!(
+                path.starts_with(r"\\.\"),
+                "{} needs the \\\\.\\ prefix",
+                path
+            );
             assert!(!product.is_empty());
             assert!(seen.insert(*path), "{} listed twice", path);
         }
@@ -146,7 +156,10 @@ mod tests {
     fn output_without_findings_has_a_note_and_no_findings() {
         let out = build_output(&[]);
         assert!(out.findings.is_empty());
-        assert_eq!(out.notes, vec!["No hypervisor device nodes found".to_string()]);
+        assert_eq!(
+            out.notes,
+            vec!["No hypervisor device nodes found".to_string()]
+        );
     }
 
     #[test]

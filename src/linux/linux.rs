@@ -36,8 +36,7 @@ pub fn has_hypervisor_flag(cpuinfo: &str) -> bool {
             return false;
         };
         let key = key.trim();
-        (key == "flags" || key == "Features")
-            && value.split_whitespace().any(|f| f == "hypervisor")
+        (key == "flags" || key == "Features") && value.split_whitespace().any(|f| f == "hypervisor")
     })
 }
 
@@ -53,7 +52,12 @@ pub fn match_disk(text: &str) -> Option<&'static str> {
 /// Match the target of a `driver` symlink such as
 /// "../../../bus/virtio/drivers/virtio_blk" by its last path component.
 pub fn match_disk_driver(link: &str) -> Option<&'static str> {
-    let name = link.trim().trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    let name = link
+        .trim()
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("");
     DISK_DRIVERS
         .iter()
         .find(|(driver, _)| *driver == name)
@@ -285,8 +289,14 @@ mod tests {
     #[test]
     fn matches_virtio_block_driver_links() {
         let product = Some("QEMU/KVM (virtio)");
-        assert_eq!(match_disk_driver("../../../bus/virtio/drivers/virtio_blk"), product);
-        assert_eq!(match_disk_driver("../../../bus/virtio/drivers/virtio_blk/"), product);
+        assert_eq!(
+            match_disk_driver("../../../bus/virtio/drivers/virtio_blk"),
+            product
+        );
+        assert_eq!(
+            match_disk_driver("../../../bus/virtio/drivers/virtio_blk/"),
+            product
+        );
         assert_eq!(match_disk_driver("virtio_blk\n"), product);
     }
 
@@ -294,7 +304,10 @@ mod tests {
     fn ignores_other_disk_drivers() {
         assert_eq!(match_disk_driver("../../../bus/pci/drivers/nvme"), None);
         assert_eq!(match_disk_driver("../../../bus/scsi/drivers/sd"), None);
-        assert_eq!(match_disk_driver("../../../bus/virtio/drivers/virtio_scsi"), None);
+        assert_eq!(
+            match_disk_driver("../../../bus/virtio/drivers/virtio_scsi"),
+            None
+        );
         assert_eq!(match_disk_driver("../drivers/not_virtio_blk"), None);
         assert_eq!(match_disk_driver(""), None);
     }
@@ -318,7 +331,11 @@ mod tests {
     fn driver_table_is_lowercase_and_labelled() {
         for (driver, product) in DISK_DRIVERS.iter() {
             assert_eq!(*driver, driver.to_lowercase());
-            assert!(!driver.contains('/'), "{} must be a bare driver name", driver);
+            assert!(
+                !driver.contains('/'),
+                "{} must be a bare driver name",
+                driver
+            );
             assert!(!product.is_empty());
         }
     }
@@ -414,7 +431,11 @@ mod tests {
 
     #[test]
     fn hypervisor_output_reports_qemu_and_hyper_v_disk_strings() {
-        let list = disks(&["ATA VBOX HARDDISK", "QEMU QEMU HARDDISK", "Msft Virtual Disk"]);
+        let list = disks(&[
+            "ATA VBOX HARDDISK",
+            "QEMU QEMU HARDDISK",
+            "Msft Virtual Disk",
+        ]);
         let out = build_hypervisor_output(false, None, &[], &list);
         assert_eq!(out.findings.len(), 2);
         assert!(out

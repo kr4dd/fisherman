@@ -1,20 +1,20 @@
 // src/lib.rs
-pub mod strategy;
-pub mod timing;
+pub mod cli;
+pub mod container;
+pub mod cpuid_vendor;
 pub mod dmi;
-pub mod mac;
 pub mod guest_tools;
 pub mod hypervisor_devices;
-pub mod registry_keys;
-pub mod windows_hardware;
-pub mod container;
-pub mod resources;
-pub mod report;
-pub mod cli;
-pub mod cpuid_vendor;
-pub mod windows;
 pub mod linux;
+pub mod mac;
 pub mod macos;
+pub mod registry_keys;
+pub mod report;
+pub mod resources;
+pub mod strategy;
+pub mod timing;
+pub mod windows;
+pub mod windows_hardware;
 
 use cli::Selection;
 use report::{CheckOutput, Report};
@@ -148,6 +148,12 @@ impl OSContext {
     /// Run every check in order and collect the results into one report.
     pub fn run_all(&self) -> Report {
         self.run(&Selection::all())
+    }
+}
+
+impl Default for OSContext {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

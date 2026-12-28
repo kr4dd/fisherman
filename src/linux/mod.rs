@@ -1,4 +1,5 @@
 // src/linux/mod.rs
+#[allow(clippy::module_inception)]
 pub mod linux;
 
 use crate::report::CheckOutput;
@@ -9,6 +10,12 @@ pub struct LinuxStrategy;
 impl LinuxStrategy {
     pub fn new() -> Self {
         Self
+    }
+}
+
+impl Default for LinuxStrategy {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
