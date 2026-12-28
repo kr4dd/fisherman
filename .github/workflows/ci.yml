@@ -30,6 +30,38 @@ jobs:
       - name: Test
         run: cargo test
 
+  # The two jobs below are not required to pass yet. continue-on-error keeps
+  # the workflow green while a violation still shows as a failed job. Remove
+  # it once the repository has been formatted and the warnings are fixed.
+  fmt:
+    name: Format check (non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+  clippy-strict:
+    name: Clippy with warnings denied (${{ matrix.os }}, non-blocking)
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
   check-windows-gnu:
     name: Check x86_64-pc-windows-gnu
     runs-on: ubuntu-latest
