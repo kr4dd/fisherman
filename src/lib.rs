@@ -10,11 +10,13 @@ pub mod windows_hardware;
 pub mod container;
 pub mod resources;
 pub mod report;
+pub mod cli;
 pub mod cpuid_vendor;
 pub mod windows;
 pub mod linux;
 pub mod macos;
 
+use cli::Selection;
 use report::{CheckOutput, Report};
 use std::env;
 use strategy::OSStrategy;
@@ -115,21 +117,49 @@ impl OSContext {
         self.strategy.detect_low_resources()
     }
 
+    /// Run one check by the name listed in `cli::CHECKS`.
+    fn run_check(&self, name: &str) -> CheckOutput {
+        match name {
+            "vbox" => self.detect_vbox(),
+            "vmware" => self.detect_vmware(),
+            "hypervisor" => self.detect_hypervisor_based_on_cpuid(),
+            "timing" => self.detect_cpuid_timing(),
+            "dmi" => self.detect_dmi(),
+            "mac" => self.detect_mac(),
+            "guest-tools" => self.detect_guest_tools(),
+            "devices" => self.detect_hypervisor_devices(),
+            "registry" => self.detect_registry_keys(),
+            "windows-hardware" => self.detect_windows_hardware(),
+            "container" => self.detect_container(),
+            "resources" => self.detect_low_resources(),
+            other => unreachable!("check {} is listed in cli::CHECKS but not wired", other),
+        }
+    }
+
+    /// Run the selected checks in order and collect the results into one report.
+    pub fn run(&self, selection: &Selection) -> Report {
+        let mut report = Report::new();
+        for check in cli::CHECKS.iter().filter(|c| selection.includes(c.name)) {
+            report.push(self.run_check(check.name));
+        }
+        report
+    }
+
     /// Run every check in order and collect the results into one report.
     pub fn run_all(&self) -> Report {
-        let mut report = Report::new();
-        report.push(self.detect_vbox());
-        report.push(self.detect_vmware());
-        report.push(self.detect_hypervisor_based_on_cpuid());
-        report.push(self.detect_cpuid_timing());
-        report.push(self.detect_dmi());
-        report.push(self.detect_mac());
-        report.push(self.detect_guest_tools());
-        report.push(self.detect_hypervisor_devices());
-        report.push(self.detect_registry_keys());
-        report.push(self.detect_windows_hardware());
-        report.push(self.detect_container());
-        report.push(self.detect_low_resources());
-        report
+        self.run(&Selection::all())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_listed_check_is_wired() {
+        let context = OSContext::new();
+        for check in cli::CHECKS.iter() {
+            context.run_check(check.name);
+        }
     }
 }
