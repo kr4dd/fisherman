@@ -14,11 +14,16 @@ mingw-w64
 ## Usage
 
 ```bash
-cargo run --release            # text report
-cargo run --release -- --json  # JSON report
+cargo run --release                                 # text report
+cargo run --release -- --json                       # JSON report
+cargo run --release -- --list                       # list the check names
+cargo run --release -- --only dmi,mac               # run only these checks
+cargo run --release -- --skip timing,resources      # run every check except these
 ```
 
-Every check runs and the results are combined into one verdict. The exit code is `1` when the verdict is Detected and `0` otherwise, so scripts can branch on it. An unknown argument exits with `2`. `--help` prints the usage.
+Every check runs by default and the results are combined into one verdict. The exit code is `1` when the verdict is Detected and `0` otherwise, so scripts can branch on it. An unknown argument exits with `2`. `--help` prints the usage.
+
+`--list` prints the check names with a short description: `vbox`, `vmware`, `hypervisor`, `timing`, `dmi`, `mac`, `guest-tools`, `devices`, `registry`, `windows-hardware`, `container` and `resources`. `--only` and `--skip` take comma separated names, which are not case sensitive, and both can be repeated. `--skip` is applied after `--only`, and `--json` can be combined with either. An unknown or empty name, or a selection that leaves no check to run, is a usage error and exits with `2`. With `--only` or `--skip` the score, the verdict and the exit code cover the selected checks only, and the text report names them on a `Checks:` line.
 
 ## Scoring and verdict
 
@@ -127,6 +132,7 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 - [x] Report every hypervisor the macOS hardware model matches (Parallels, QEMU, Xen and Apple Virtualization as well as VirtualBox and VMware).
 - [x] Report every disk marker the Linux parser recognises (QEMU and Hyper-V `Virtual Disk` as well as VirtualBox and VMware).
 - [x] Check the VMware Tools directory and the VirtualBox `VBoxGuest.kext` install paths on macOS guests.
+- [x] Add `--only`, `--skip` and `--list` to run a subset of the checks.
 
 ### Next: macOS support
 - [ ] Test the macOS checks, including the I/O Kit fields and the guest tool install paths, on a real Mac and on VMware, Parallels, VirtualBox and Apple Virtualization guests.
@@ -145,7 +151,6 @@ The macOS check runs `sysctl` and `ioreg`. It reports `kern.hv_vmm_present` and 
 
 ### Later: scoring and output
 - [ ] Tune the strengths and the 5-point threshold against the false-positive rate recorded on real machines.
-- [ ] Add a flag to run a single technique, or to skip the slow ones.
 
 ### Later: testing and quality
 - [ ] Run the checks on real VirtualBox, VMware, Hyper-V and QEMU guests and on bare metal, then record the false-positive rate, including the 100 GiB disk threshold.
