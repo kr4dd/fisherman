@@ -124,7 +124,9 @@ fn vmxnet_adapter_is_found_in_a_vmware_guest() {
 
 #[test]
 fn host_side_adapters_of_installed_hypervisors_are_not_flagged() {
-    let hits = adapter_hits(include_str!("fixtures/win_adapters_host_with_hypervisors.txt"));
+    let hits = adapter_hits(include_str!(
+        "fixtures/win_adapters_host_with_hypervisors.txt"
+    ));
     assert!(hits.is_empty());
 }
 
