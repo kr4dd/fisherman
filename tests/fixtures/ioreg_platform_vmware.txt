@@ -1,0 +1,9 @@
++-o Root  <class IORegistryEntry, id 0x100000100, retain 28>
+  +-o VMware7,1  <class IOPlatformExpertDevice, id 0x10000020f, registered, matched, active, busy 0 (31 ms), retain 30>
+    | {
+    |   "IOPlatformSerialNumber" = "VM1A2B3C4D5E"
+    |   "board-id" = <"440BX Desktop Reference Platform">
+    |   "model" = <"VMware7,1">
+    |   "manufacturer" = <"VMware, Inc.">
+    |   "compatible" = <"VMware7,1">
+    | }

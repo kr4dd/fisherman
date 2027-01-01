@@ -1,0 +1,2 @@
+Disk&Ven_Msft&Prod_Virtual_Disk
+CdRom&Ven_Msft&Prod_Virtual_DVD-ROM

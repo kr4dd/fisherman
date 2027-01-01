@@ -1,0 +1,7 @@
+SOFTWARE\Microsoft\Windows NT\CurrentVersion
+SOFTWARE\VMware, Inc.\VMware Tools
+SYSTEM\CurrentControlSet\Services\vmci
+SYSTEM\CurrentControlSet\Services\vmmouse
+SYSTEM\CurrentControlSet\Services\vmhgfs
+SYSTEM\CurrentControlSet\Services\vmxnet3ndis6
+SYSTEM\CurrentControlSet\Services\Tcpip

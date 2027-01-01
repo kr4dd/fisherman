@@ -1,0 +1,9 @@
++-o Root  <class IORegistryEntry, id 0x100000100, retain 26>
+  +-o iMac11,3  <class IOPlatformExpertDevice, id 0x10000020f, registered, matched, active, busy 0 (35 ms), retain 30>
+    | {
+    |   "IOPlatformSerialNumber" = "0"
+    |   "board-id" = <"VirtualBox">
+    |   "model" = <"iMac11,3">
+    |   "manufacturer" = <"innotek GmbH">
+    |   "compatible" = <"iMac11,3">
+    | }

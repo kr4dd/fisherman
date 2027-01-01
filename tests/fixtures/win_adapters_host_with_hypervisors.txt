@@ -1,0 +1,6 @@
+Intel(R) Ethernet Connection I219-V
+VirtualBox Host-Only Ethernet Adapter
+VMware Virtual Ethernet Adapter for VMnet1
+VMware Virtual Ethernet Adapter for VMnet8
+Hyper-V Virtual Ethernet Adapter
+WAN Miniport (IP)

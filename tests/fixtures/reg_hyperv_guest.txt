@@ -1,0 +1,3 @@
+SOFTWARE\Microsoft\Windows NT\CurrentVersion
+SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters
+SYSTEM\CurrentControlSet\Services\Tcpip

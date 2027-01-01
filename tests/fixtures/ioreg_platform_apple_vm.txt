@@ -1,0 +1,10 @@
++-o Root  <class IORegistryEntry, id 0x100000100, retain 22>
+  +-o VirtualMac2,1  <class IOPlatformExpertDevice, id 0x10000020f, registered, matched, active, busy 0 (24 ms), retain 28>
+    | {
+    |   "IOPlatformSerialNumber" = "ZXV7VJ4F7X"
+    |   "board-id" = <"VMA2MACOSAP">
+    |   "model" = <"VirtualMac2,1">
+    |   "manufacturer" = <"Apple Inc.">
+    |   "product-name" = <"Apple Virtual Machine 1">
+    |   "compatible" = <"VirtualMac2,1">
+    | }
