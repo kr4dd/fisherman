@@ -1,0 +1,10 @@
++-o Root  <class IORegistryEntry, id 0x100000100, retain 28>
+  +-o MacBookPro14,3  <class IOPlatformExpertDevice, id 0x10000020f, registered, matched, active, busy 0 (28 ms), retain 38>
+    | {
+    |   "IOPlatformSerialNumber" = "C02ABC123DEF"
+    |   "board-id" = <"Mac-551B86E5744E2388">
+    |   "model" = <"MacBookPro14,3">
+    |   "manufacturer" = <"Apple Inc.">
+    |   "product-name" = <"MacBook Pro">
+    |   "compatible" = <"MacBookPro14,3">
+    | }

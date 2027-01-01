@@ -1,0 +1,9 @@
+SOFTWARE\Oracle\VirtualBox
+SYSTEM\CurrentControlSet\Services\VBoxDrv
+SYSTEM\CurrentControlSet\Services\VBoxNetAdp
+SYSTEM\CurrentControlSet\Services\VBoxNetLwf
+SYSTEM\CurrentControlSet\Services\VBoxUSBMon
+SOFTWARE\VMware, Inc.\VMware Workstation
+SYSTEM\CurrentControlSet\Services\VMnetAdapter
+SYSTEM\CurrentControlSet\Services\vmx86
+SYSTEM\CurrentControlSet\Services\Tcpip

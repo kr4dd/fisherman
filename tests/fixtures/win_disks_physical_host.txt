@@ -1,0 +1,3 @@
+Disk&Ven_NVMe&Prod_Samsung_SSD_980_PRO
+Disk&Ven_WDC&Prod_WD40EFRX-68N32N0
+CdRom&Ven_HL-DT-ST&Prod_DVDRAM_GH24NSC0

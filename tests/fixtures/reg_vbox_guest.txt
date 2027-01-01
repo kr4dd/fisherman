@@ -1,0 +1,11 @@
+SOFTWARE\Microsoft\Windows NT\CurrentVersion
+SOFTWARE\Oracle\VirtualBox Guest Additions
+HARDWARE\ACPI\DSDT\VBOX__
+HARDWARE\ACPI\FADT\VBOX__
+HARDWARE\ACPI\RSDT\VBOX__
+SYSTEM\CurrentControlSet\Services\Tcpip
+SYSTEM\CurrentControlSet\Services\VBoxGuest
+SYSTEM\CurrentControlSet\Services\VBoxMouse
+SYSTEM\CurrentControlSet\Services\VBoxService
+SYSTEM\CurrentControlSet\Services\VBoxSF
+SYSTEM\CurrentControlSet\Services\VBoxVideo

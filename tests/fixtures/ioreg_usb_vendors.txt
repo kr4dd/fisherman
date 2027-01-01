@@ -1,0 +1,17 @@
++-o Root  <class IORegistryEntry, id 0x100000100, retain 28>
+  +-o AppleUSBHostController  <class IOUSBHostDevice, id 0x100000a1f, registered, matched, active, busy 0, retain 12>
+    | {
+    |   "USB Vendor Name" = "Apple Inc."
+    | }
+  +-o USB Receiver  <class IOUSBHostDevice, id 0x100000a20, registered, matched, active, busy 0, retain 12>
+    | {
+    |   "USB Vendor Name" = "Logitech"
+    | }
+  +-o VMware Virtual USB Hub  <class IOUSBHostDevice, id 0x100000a21, registered, matched, active, busy 0, retain 12>
+    | {
+    |   "USB Vendor Name" = "VMware, Inc."
+    | }
+  +-o VMware Virtual USB Mouse  <class IOUSBHostDevice, id 0x100000a22, registered, matched, active, busy 0, retain 12>
+    | {
+    |   "USB Vendor Name" = "VMware, Inc."
+    | }
